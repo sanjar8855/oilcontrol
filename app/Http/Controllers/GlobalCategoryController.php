@@ -18,10 +18,12 @@ class GlobalCategoryController extends Controller
     public function index(): Response
     {
         $categories = GlobalCategory::withCount('globalProducts')
+            ->orderByDesc('global_products_count')
             ->orderBy('name')
             ->get();
 
         $brands = Brand::withCount(['globalProducts as products_count'])
+            ->orderByDesc('products_count')
             ->orderBy('name')
             ->get();
 
