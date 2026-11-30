@@ -25,6 +25,13 @@
         <env name="CACHE_STORE" value="array"/>
         <env name="DB_CONNECTION" value="sqlite"/>
         <env name="DB_DATABASE" value=":memory:"/>
+        <!-- Telegram testlari .env'dagi haqiqiy tokenlarga bog'liq bo'lmasligi uchun -->
+        <env name="TELEGRAM_BOT_TOKEN" value="111:test-bot-token"/>
+        <env name="TELEGRAM_BOT_USERNAME" value="test_bot"/>
+        <env name="TELEGRAM_WEBHOOK_URL" value="https://example.test/telegram/webhook"/>
+        <env name="TELEGRAM_USERS_BOT_TOKEN" value="222:test-users-bot-token"/>
+        <env name="TELEGRAM_USERS_BOT_USERNAME" value="test_users_bot"/>
+        <env name="TELEGRAM_USERS_BOT_WEBHOOK_SECRET" value="test-webhook-secret"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

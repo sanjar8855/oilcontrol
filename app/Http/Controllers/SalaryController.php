@@ -5,107 +5,148 @@ namespace App\Http\Controllers;
 use App\Models\Salary;
 use App\Models\User;
 use App\Models\Workshop;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
-use Illuminate\Support\Facades\Auth;
+use Inertia\Response;
 
+/**
+ * Oylik maoshlar. Barcha so'rovlar joriy ustaxona (tenant) bilan cheklanadi —
+ * avval xodimlar va kompaniyalar ro'yxati barcha ustaxonalar bo'yicha chiqib ketardi.
+ */
 class SalaryController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request): Response
     {
-        $query = Salary::with(['user', 'workshop', 'branch', 'paidBy'])
-            ->orderBy('payment_date', 'desc');
+        $user = $request->user();
+        $workshop = $user->currentWorkshop();
+        $month = $request->filled('month') ? $request->string('month')->toString() : now()->format('Y-m');
 
-        // Filter by workshop if user is not superadmin/director
-        if (!Auth::user()->canAccessAllBranches()) {
-            $query->where('workshop_id', Auth::user()->workshop_id)
-                  ->orWhere('branch_id', Auth::user()->branch_id);
-        }
+        $query = Salary::with(['user:id,name,position', 'branch:id,name', 'paidBy:id,name'])
+            ->where('workshop_id', $workshop->id)
+            ->when(!$user->canAccessAllBranches(), fn ($q) => $q->where('branch_id', $user->branch_id))
+            ->when($request->filled('month'), fn ($q) => $q->where('month', $month))
+            ->when($request->filled('user_id'), fn ($q) => $q->where('user_id', $request->integer('user_id')))
+            ->orderByDesc('payment_date')
+            ->orderByDesc('id');
 
-        // Filter by month if provided
-        if ($request->has('month')) {
-            $query->where('month', $request->month);
-        }
+        $salaries = $query->paginate(20)->withQueryString();
 
-        // Filter by user if provided
-        if ($request->has('user_id')) {
-            $query->where('user_id', $request->user_id);
-        }
-
-        $salaries = $query->paginate(20);
+        // Oylik vedomost: har bir xodim shu oy uchun maosh olganmi
+        $paidThisMonth = Salary::where('workshop_id', $workshop->id)->where('month', $month)->pluck('user_id')->all();
+        $payroll = $this->employeesQuery($workshop, $user)
+            ->whereNotNull('salary')
+            ->whereIn('employment_status', ['active', 'on_leave'])
+            ->with('branch:id,name')
+            ->orderBy('name')
+            ->get(['id', 'name', 'position', 'salary', 'branch_id', 'employment_status'])
+            ->map(fn (User $employee) => [
+                'id' => $employee->id,
+                'name' => $employee->name,
+                'position' => $employee->position,
+                'salary' => (float) $employee->salary,
+                'branch' => $employee->branch?->name,
+                'employment_status' => $employee->employment_status,
+                'paid' => in_array($employee->id, $paidThisMonth, true),
+            ]);
 
         return Inertia::render('Salaries/Index', [
             'salaries' => $salaries,
+            'payroll' => $payroll,
+            'month' => $month,
+            'summary' => [
+                'month_total' => (float) Salary::where('workshop_id', $workshop->id)->where('month', $month)
+                    ->selectRaw('COALESCE(SUM(amount + bonus - deduction), 0) as total')->value('total'),
+                'planned_total' => (float) $payroll->sum('salary'),
+            ],
             'filters' => $request->only(['month', 'user_id']),
         ]);
     }
 
-    public function create()
+    public function create(Request $request): Response
     {
-        $employees = User::whereIn('employment_status', ['active', 'on_leave'])
-            ->whereNotNull('salary')
-            ->select('id', 'name', 'position', 'salary')
-            ->get();
+        $user = $request->user();
+        $workshop = $user->currentWorkshop();
 
-        $workshops = Workshop::select('id', 'name')->get();
+        $employees = $this->employeesQuery($workshop, $user)
+            ->whereIn('employment_status', ['active', 'on_leave'])
+            ->with('branch:id,name')
+            ->orderBy('name')
+            ->get(['id', 'name', 'position', 'salary', 'branch_id']);
 
         return Inertia::render('Salaries/Create', [
             'employees' => $employees,
-            'workshops' => $workshops,
+            'selectedUserId' => $request->query('user_id'),
+            'defaultMonth' => $request->query('month', now()->format('Y-m')),
         ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request): RedirectResponse
     {
+        $user = $request->user();
+        $workshop = $user->currentWorkshop();
+
         $validated = $request->validate([
             'user_id' => 'required|exists:users,id',
-            'workshop_id' => 'required|exists:workshops,id',
-            'branch_id' => 'nullable|exists:branches,id',
             'amount' => 'required|numeric|min:0',
             'month' => 'required|date_format:Y-m',
             'payment_date' => 'required|date',
-            'payment_method' => 'required|in:cash,card,transfer,other',
+            'payment_method' => 'required|in:cash,card,click,payme,transfer,other',
             'bonus' => 'nullable|numeric|min:0',
             'deduction' => 'nullable|numeric|min:0',
             'notes' => 'nullable|string',
         ]);
 
-        // Check for duplicate month payment
-        $existingSalary = Salary::where('user_id', $validated['user_id'])
+        // Xodim shu ustaxonaga (va menejer bo'lsa — uning filialiga) tegishli bo'lishi shart
+        $employee = $this->employeesQuery($workshop, $user)->find($validated['user_id']);
+        if (!$employee) {
+            abort(403);
+        }
+
+        $alreadyPaid = Salary::where('workshop_id', $workshop->id)
+            ->where('user_id', $employee->id)
             ->where('month', $validated['month'])
             ->exists();
 
-        if ($existingSalary) {
+        if ($alreadyPaid) {
             return back()->withErrors([
-                'month' => 'Bu xodimga ushbu oy uchun maosh allaqachon to\'langan.'
+                'month' => 'Bu xodimga ushbu oy uchun maosh allaqachon to\'langan.',
             ]);
         }
 
-        $validated['paid_by'] = Auth::id();
-        $validated['bonus'] = $validated['bonus'] ?? 0;
-        $validated['deduction'] = $validated['deduction'] ?? 0;
+        Salary::create([
+            ...$validated,
+            'workshop_id' => $workshop->id,
+            'branch_id' => $employee->branch_id,
+            'bonus' => $validated['bonus'] ?? 0,
+            'deduction' => $validated['deduction'] ?? 0,
+            'paid_by' => $user->id,
+        ]);
 
-        Salary::create($validated);
-
-        return redirect()->route('salaries.index')
+        return redirect()->route('salaries.index', ['month' => $validated['month']])
             ->with('success', 'Oylik maosh muvaffaqiyatli to\'landi.');
     }
 
-    public function show(Salary $salary)
+    public function show(Request $request, Salary $salary): Response
     {
-        $salary->load(['user', 'workshop', 'branch', 'paidBy']);
+        $this->authorizeAccess($request, $salary);
+
+        $salary->load(['user', 'workshop:id,name', 'branch:id,name', 'paidBy:id,name']);
 
         return Inertia::render('Salaries/Show', [
             'salary' => $salary,
         ]);
     }
 
-    public function destroy(Salary $salary)
+    public function destroy(Request $request, Salary $salary): RedirectResponse
     {
-        // Only director and superadmin can delete salary records
-        if (!Auth::user()->canAccessAllBranches()) {
+        $this->authorizeAccess($request, $salary);
+
+        // Faqat direktor va superadmin o'chira oladi
+        if (!$request->user()->canAccessAllBranches()) {
             return back()->withErrors([
-                'error' => 'Sizda maosh yozuvini o\'chirish huquqi yo\'q.'
+                'error' => 'Sizda maosh yozuvini o\'chirish huquqi yo\'q.',
             ]);
         }
 
@@ -115,27 +156,60 @@ class SalaryController extends Controller
             ->with('success', 'Maosh yozuvi muvaffaqiyatli o\'chirildi.');
     }
 
-    // Get salary report by employee
-    public function report(Request $request)
+    /**
+     * Xodimlar bo'yicha davr hisoboti.
+     */
+    public function report(Request $request): Response
     {
-        $query = User::with(['salaries' => function ($query) use ($request) {
-            $query->orderBy('payment_date', 'desc');
+        $user = $request->user();
+        $workshop = $user->currentWorkshop();
+        $startDate = $request->input('start_date');
+        $endDate = $request->input('end_date');
 
-            if ($request->has('start_date')) {
-                $query->where('payment_date', '>=', $request->start_date);
-            }
-            if ($request->has('end_date')) {
-                $query->where('payment_date', '<=', $request->end_date);
-            }
-        }])
-        ->whereNotNull('salary')
-        ->whereIn('employment_status', ['active', 'on_leave']);
-
-        $employees = $query->get();
+        $employees = $this->employeesQuery($workshop, $user)
+            ->whereNotNull('salary')
+            ->whereIn('employment_status', ['active', 'on_leave'])
+            ->with(['branch:id,name', 'salaries' => function ($query) use ($workshop, $startDate, $endDate) {
+                $query->where('workshop_id', $workshop->id)
+                    ->when($startDate, fn ($q) => $q->where('payment_date', '>=', $startDate))
+                    ->when($endDate, fn ($q) => $q->where('payment_date', '<=', $endDate))
+                    ->orderByDesc('payment_date');
+            }])
+            ->orderBy('name')
+            ->get();
 
         return Inertia::render('Salaries/Report', [
             'employees' => $employees,
             'filters' => $request->only(['start_date', 'end_date']),
         ]);
+    }
+
+    /**
+     * Ustaxona xodimlari: direktorning o'zi + ustaxona filiallariga biriktirilganlar.
+     * Menejer faqat o'z filiali xodimlarini ko'radi.
+     */
+    private function employeesQuery(Workshop $workshop, User $user): Builder
+    {
+        if (!$user->canAccessAllBranches()) {
+            return User::query()->where('branch_id', $user->branch_id);
+        }
+
+        return User::query()->where(function (Builder $q) use ($workshop) {
+            $q->where('id', $workshop->user_id)
+                ->orWhereHas('branch', fn ($b) => $b->where('workshop_id', $workshop->id));
+        });
+    }
+
+    private function authorizeAccess(Request $request, Salary $salary): void
+    {
+        $user = $request->user();
+
+        if ($salary->workshop_id !== $user->currentWorkshop()?->id) {
+            abort(403);
+        }
+
+        if (!$user->canAccessAllBranches() && $salary->branch_id !== $user->branch_id) {
+            abort(403);
+        }
     }
 }

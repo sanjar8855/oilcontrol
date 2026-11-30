@@ -23,22 +23,22 @@ class ExpenseController extends Controller
             $query->where('branch_id', $user->branch_id);
         }
 
-        if ($request->has('category')) {
+        if ($request->filled('category')) {
             $query->where('category', $request->category);
         }
 
-        if ($request->has('from_date')) {
+        if ($request->filled('from_date')) {
             $query->where('expense_date', '>=', $request->from_date);
         }
-        if ($request->has('to_date')) {
+        if ($request->filled('to_date')) {
             $query->where('expense_date', '<=', $request->to_date);
         }
 
-        $expenses = $query->latest('expense_date')->paginate(10);
+        $expenses = $query->with('branch:id,name')->latest('expense_date')->paginate(15)->withQueryString();
 
         $totalExpensesQuery = $workshop->expenses()
-            ->when($request->has('from_date'), fn($q) => $q->where('expense_date', '>=', $request->from_date))
-            ->when($request->has('to_date'), fn($q) => $q->where('expense_date', '<=', $request->to_date));
+            ->when($request->filled('from_date'), fn($q) => $q->where('expense_date', '>=', $request->from_date))
+            ->when($request->filled('to_date'), fn($q) => $q->where('expense_date', '<=', $request->to_date));
 
         if (!$user->canAccessAllBranches()) {
             $totalExpensesQuery->where('branch_id', $user->branch_id);
@@ -47,8 +47,8 @@ class ExpenseController extends Controller
         $totalExpenses = $totalExpensesQuery->sum('amount');
 
         $expensesByCategoryQuery = $workshop->expenses()
-            ->when($request->has('from_date'), fn($q) => $q->where('expense_date', '>=', $request->from_date))
-            ->when($request->has('to_date'), fn($q) => $q->where('expense_date', '<=', $request->to_date));
+            ->when($request->filled('from_date'), fn($q) => $q->where('expense_date', '>=', $request->from_date))
+            ->when($request->filled('to_date'), fn($q) => $q->where('expense_date', '<=', $request->to_date));
 
         if (!$user->canAccessAllBranches()) {
             $expensesByCategoryQuery->where('branch_id', $user->branch_id);
@@ -60,7 +60,7 @@ class ExpenseController extends Controller
             ->get();
 
         // Get active categories for the workshop
-        $categories = $workshop->categories()->where('is_active', true)->get();
+        $categories = $workshop->categories()->where('is_active', true)->orderByRaw("CASE WHEN type = 'expense' THEN 0 ELSE 1 END")->orderBy('name')->get();
 
         return Inertia::render('Expenses/Index', [
             'expenses' => $expenses,
@@ -76,7 +76,7 @@ class ExpenseController extends Controller
     public function create(Request $request): Response
     {
         $workshop = $request->user()->currentWorkshop();
-        $categories = $workshop->categories()->where('is_active', true)->get();
+        $categories = $workshop->categories()->where('is_active', true)->orderByRaw("CASE WHEN type = 'expense' THEN 0 ELSE 1 END")->orderBy('name')->get();
 
         return Inertia::render('Expenses/Create', [
             'categories' => $categories,
@@ -130,7 +130,7 @@ class ExpenseController extends Controller
         }
 
         $workshop = $user->currentWorkshop();
-        $categories = $workshop->categories()->where('is_active', true)->get();
+        $categories = $workshop->categories()->where('is_active', true)->orderByRaw("CASE WHEN type = 'expense' THEN 0 ELSE 1 END")->orderBy('name')->get();
 
         return Inertia::render('Expenses/Edit', [
             'expense' => $expense,

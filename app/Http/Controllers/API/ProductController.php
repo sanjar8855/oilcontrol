@@ -60,7 +60,7 @@ class ProductController extends Controller
             'unit' => 'required|string|max:50',
             'purchase_price' => 'required|numeric|min:0',
             'selling_price' => 'required|numeric|min:0',
-            'stock_quantity' => 'integer|min:0',
+            'stock_quantity' => 'numeric|min:0',
             'min_stock_level' => 'integer|min:0',
             'barcode' => 'nullable|string|max:255',
             'image' => 'nullable|string',
@@ -182,7 +182,7 @@ class ProductController extends Controller
 
         $validated = $request->validate([
             'type' => 'required|in:in,out,adjustment',
-            'quantity' => 'required|integer',
+            'quantity' => 'required|numeric',
             'unit_price' => 'nullable|numeric|min:0',
             'reason' => 'nullable|string|max:255',
             'notes' => 'nullable|string',

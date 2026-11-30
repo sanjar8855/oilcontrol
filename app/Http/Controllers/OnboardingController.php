@@ -54,7 +54,7 @@ class OnboardingController extends Controller
         $validated = $request->validate([
             'items' => 'required|array|min:1',
             'items.*.global_product_id' => 'required|integer|exists:global_products,id',
-            'items.*.stock_quantity' => 'required|integer|min:0',
+            'items.*.stock_quantity' => 'required|numeric|min:0',
             'items.*.purchase_price' => 'required|numeric|min:0',
             'items.*.selling_price' => 'required|numeric|min:0',
         ]);
@@ -154,8 +154,8 @@ class OnboardingController extends Controller
         $products = $workshop->products()
             ->where('is_active', true)
             ->orderBy('name')
-            ->get(['id', 'name', 'unit', 'selling_price', 'selling_price_uzs', 'selling_price_usd', 'currency', 'stock_quantity']);
-        $products->each(fn ($product) => $product->selling_price = $product->getSellingPrice());
+            ->get(['id', 'name', 'unit', 'selling_price', 'selling_price_uzs', 'selling_price_usd', 'currency', 'exchange_rate', 'stock_quantity']);
+        $products->each(fn ($product) => $product->selling_price = $product->getSellingPriceUzs());
 
         return Inertia::render('Onboarding/Sale', [
             'vehicle' => $vehicle,

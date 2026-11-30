@@ -142,11 +142,8 @@ class ReportController extends Controller
                 'net_profit' => $netProfit,
                 'credit_extended' => $creditExtended,
             ],
-            'paymentsByMethod' => [
-                'cash' => (float) ($paymentsByMethod['cash'] ?? 0),
-                'click' => (float) ($paymentsByMethod['click'] ?? 0),
-                'other' => (float) collect($paymentsByMethod)->except(['cash', 'click'])->sum(),
-            ],
+            // Har bir to'lov usuli alohida (naqd, karta, Click, Payme, ...)
+            'paymentsByMethod' => collect($paymentsByMethod)->map(fn ($total) => (float) $total),
             'topProducts' => $topProducts,
             'salesByMake' => $salesByMake,
             'inventory' => $inventory,

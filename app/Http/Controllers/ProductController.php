@@ -157,8 +157,8 @@ class ProductController extends Controller
             'is_consignment' => 'boolean',
             'consignment_percentage' => 'nullable|numeric|min:0|max:100',
             'supplier' => 'nullable|string|max:255',
-            'stock_quantity' => 'integer|min:0',
-            'min_stock_level' => 'integer|min:0',
+            'stock_quantity' => 'numeric|min:0',
+            'min_stock_level' => 'numeric|min:0',
             'barcode' => 'nullable|string|max:255',
             'is_active' => 'boolean',
             'track_inventory' => 'boolean',
@@ -228,8 +228,8 @@ class ProductController extends Controller
             'items.*.unit' => 'required|string|max:50',
             'items.*.purchase_price' => 'required|numeric|min:0',
             'items.*.selling_price' => 'required|numeric|min:0',
-            'items.*.stock_quantity' => 'nullable|integer|min:0',
-            'items.*.min_stock_level' => 'nullable|integer|min:0',
+            'items.*.stock_quantity' => 'nullable|numeric|min:0',
+            'items.*.min_stock_level' => 'nullable|numeric|min:0',
         ]);
 
         $user = $request->user();
@@ -328,8 +328,8 @@ class ProductController extends Controller
             'items.*.global_product_id' => 'required|integer|exists:global_products,id',
             'items.*.purchase_price' => 'required|numeric|min:0',
             'items.*.selling_price' => 'required|numeric|min:0',
-            'items.*.stock_quantity' => 'nullable|integer|min:0',
-            'items.*.min_stock_level' => 'nullable|integer|min:0',
+            'items.*.stock_quantity' => 'nullable|numeric|min:0',
+            'items.*.min_stock_level' => 'nullable|numeric|min:0',
         ]);
 
         $user = $request->user();
@@ -386,6 +386,12 @@ class ProductController extends Controller
                 ->orderBy('name')
                 ->get(),
             'canManageCarMakes' => $user->can('car-makes.manage'),
+            // FIFO: hali sotilmagan kirim partiyalari (eng eskisi birinchi chiqadi)
+            'fifoBatches' => $product->stockMovements()
+                ->where('movement_type', 'in')
+                ->where('remaining_quantity', '>', 0)
+                ->orderBy('created_at')
+                ->get(['id', 'quantity', 'remaining_quantity', 'unit_cost_uzs', 'unit_cost_usd', 'currency', 'notes', 'created_at']),
         ]);
     }
 
@@ -444,7 +450,7 @@ class ProductController extends Controller
             'is_consignment' => 'boolean',
             'consignment_percentage' => 'nullable|numeric|min:0|max:100',
             'supplier' => 'nullable|string|max:255',
-            'min_stock_level' => 'integer|min:0',
+            'min_stock_level' => 'numeric|min:0',
             'barcode' => 'nullable|string|max:255',
             'is_active' => 'boolean',
             'track_inventory' => 'boolean',
@@ -519,7 +525,7 @@ class ProductController extends Controller
 
         $validated = $request->validate([
             'type' => 'required|in:in,out,adjustment',
-            'quantity' => 'required|integer|min:1',
+            'quantity' => 'required|numeric|min:0.01',
             'unit_price_usd' => 'nullable|numeric|min:0',
             'unit_price_uzs' => 'nullable|numeric|min:0',
             'currency' => 'nullable|in:USD,UZS',

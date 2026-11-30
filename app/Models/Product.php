@@ -48,8 +48,8 @@ class Product extends Model
         'selling_price_uzs' => 'decimal:2',
         'consignment_percentage' => 'decimal:2',
         'exchange_rate' => 'decimal:2',
-        'stock_quantity' => 'integer',
-        'min_stock_level' => 'integer',
+        'stock_quantity' => 'decimal:2',
+        'min_stock_level' => 'decimal:2',
         'is_active' => 'boolean',
         'track_inventory' => 'boolean',
         'is_consignment' => 'boolean',
@@ -153,6 +153,19 @@ class Product extends Model
             return (float) $this->selling_price_usd;
         }
         return (float) $this->selling_price_uzs;
+    }
+
+    /**
+     * Kassa har doim so'mda ishlaydi: USD mahsulot narxi kurs bo'yicha so'mga aylantiriladi.
+     * (getSellingPrice() USD mahsulot uchun dollar qiymatini qaytaradi — chekka yozish uchun yaramaydi.)
+     */
+    public function getSellingPriceUzs(): float
+    {
+        if ($this->currency === 'USD' && (float) $this->exchange_rate > 0 && $this->selling_price_usd !== null) {
+            return round((float) $this->selling_price_usd * (float) $this->exchange_rate, 2);
+        }
+
+        return (float) ($this->selling_price_uzs ?? $this->selling_price ?? 0);
     }
 
     public function getAverageCost(): float

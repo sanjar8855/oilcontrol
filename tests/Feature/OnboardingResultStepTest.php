@@ -37,7 +37,7 @@ class OnboardingResultStepTest extends TestCase
         // "supplier_id" bo'lmagani sababli Xarajat (initial stock cost) yozadi.
         $this->assertSame(1, $workshop->fresh()->expenses()->count());
         $product = $workshop->fresh()->products()->firstOrFail();
-        $this->assertSame(10, $product->stock_quantity);
+        $this->assertEquals(10, (float) $product->stock_quantity);
 
         $this->actingAs($user)->post(route('onboarding.vehicle.store'), [
             'name' => 'Aziz Karimov',
@@ -67,7 +67,8 @@ class OnboardingResultStepTest extends TestCase
             ->where('saleTotal', 40000)
             // Foyda = (sotuv narxi - tan narxi) x miqdor = (20000 - 15000) x 2 = 10000
             ->where('profit', 10000)
-            ->where('products.0.stock_quantity', 8));
+            // stock_quantity endi decimal (litr uchun kasr): JSON'da "8.00" bo'lib keladi
+            ->where('products.0.stock_quantity', fn ($qty) => (float) $qty === 8.0));
 
         $finishResponse = $this->actingAs($user)->post(route('onboarding.finish'));
         $finishResponse->assertRedirect(route('dashboard'));

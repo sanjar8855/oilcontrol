@@ -28,11 +28,44 @@ class PaymentController extends Controller
 
         $payments = $query->with(['serviceLog.vehicle.client', 'user'])
             ->latest('payment_date')
-            ->paginate(20);
+            ->latest('id')
+            ->paginate(20)
+            ->withQueryString();
+
+        $debtLogs = $this->debtLogsQuery($user)
+            ->with('vehicle.client:id,name,phone')
+            ->orderBy('due_date')
+            ->orderBy('service_date')
+            ->take(50)
+            ->get();
+
+        $monthStart = now()->startOfMonth();
+        $monthPayments = (clone $query)->where('payment_date', '>=', $monthStart);
 
         return Inertia::render('Payments/Index', [
             'payments' => $payments,
+            'debtLogs' => $debtLogs,
+            'summary' => [
+                'total_debt' => (float) $this->debtLogsQuery($user)->sum('remaining_amount'),
+                'debtors' => $this->debtLogsQuery($user)->count(),
+                'overdue' => $this->debtLogsQuery($user)->whereNotNull('due_date')->where('due_date', '<', now()->startOfDay())->count(),
+                'month_collected' => (float) (clone $monthPayments)->sum('amount'),
+                'by_method' => (clone $monthPayments)->selectRaw('payment_method, SUM(amount) as total')->groupBy('payment_method')->pluck('total', 'payment_method'),
+            ],
         ]);
+    }
+
+    /**
+     * Qarzi qolgan servis yozuvlari (joriy ustaxona va xodimning filiali bo'yicha).
+     */
+    private function debtLogsQuery($user)
+    {
+        $workshop = $user->currentWorkshop();
+
+        return ServiceLog::query()
+            ->whereHas('vehicle.client', fn ($q) => $q->where('workshop_id', $workshop->id))
+            ->when(!$user->canAccessAllBranches(), fn ($q) => $q->where('branch_id', $user->branch_id))
+            ->where('remaining_amount', '>', 0);
     }
 
     /**
@@ -55,6 +88,12 @@ class PaymentController extends Controller
 
         return Inertia::render('Payments/Create', [
             'serviceLog' => $serviceLog,
+            // Servis tanlanmagan bo'lsa — qarzi bor servislardan birini tanlash uchun
+            'debtLogs' => $serviceLog ? [] : $this->debtLogsQuery($request->user())
+                ->with('vehicle.client:id,name')
+                ->latest('service_date')
+                ->take(100)
+                ->get(),
         ]);
     }
 
@@ -68,7 +107,7 @@ class PaymentController extends Controller
             'amount' => 'required|numeric|min:0.01',
             'currency' => 'nullable|in:USD,UZS',
             'payment_date' => 'required|date',
-            'payment_method' => 'required|in:cash,card,transfer,other',
+            'payment_method' => 'required|in:cash,card,click,payme,transfer,other',
             'notes' => 'nullable|string',
         ]);
 

@@ -70,6 +70,7 @@ class ServiceLogController extends Controller
                     'make' => $vehicle->make,
                     'model' => $vehicle->model,
                     'avg_monthly_km' => $vehicle->avg_monthly_km,
+                    'branch_id' => $vehicle->client->branch_id,
                     'suggested_odometer_reading' => $vehicle->latestService
                         ? $vehicle->latestService->odometer_reading + $vehicle->latestService->next_service_km
                         : null,
@@ -87,10 +88,10 @@ class ServiceLogController extends Controller
         }
 
         $products = $productsQuery
-            ->select('id', 'name', 'selling_price', 'selling_price_uzs', 'selling_price_usd', 'currency', 'stock_quantity', 'unit')
+            ->select('id', 'branch_id', 'name', 'selling_price', 'selling_price_uzs', 'selling_price_usd', 'currency', 'exchange_rate', 'stock_quantity', 'unit')
             ->orderBy('name')
             ->get();
-        $products->each(fn ($product) => $product->selling_price = $product->getSellingPrice());
+        $products->each(fn ($product) => $product->selling_price = $product->getSellingPriceUzs());
 
         // Agar query parametrda vehicle_id berilgan bo'lsa
         $selectedVehicleId = $request->query('vehicle_id');
@@ -128,6 +129,8 @@ class ServiceLogController extends Controller
             // To'lov maydonlari: naqd va Click alohida-alohida kiritiladi
             'cash_amount' => 'nullable|numeric|min:0',
             'click_amount' => 'nullable|numeric|min:0',
+            'card_amount' => 'nullable|numeric|min:0',
+            'payme_amount' => 'nullable|numeric|min:0',
             'is_credit' => 'nullable|boolean',
             'due_date' => 'nullable|date|after_or_equal:service_date',
             'currency' => 'nullable|in:USD,UZS',
@@ -161,6 +164,7 @@ class ServiceLogController extends Controller
         $validated['discount_amount'] = $validated['discount_amount'] ?? 0;
         $validated['discount_percentage'] = $validated['discount_percentage'] ?? 0;
         $validated['is_consignment'] = $validated['is_consignment'] ?? false;
+        $validated['payment_type'] = !empty($validated['is_credit']) ? 'credit' : 'cash';
 
         // Qo'lda kiritilgan mahsulotlar uchun jami narxni serverda hisoblaymiz
         if (!empty($validated['manual_items'])) {
@@ -190,6 +194,11 @@ class ServiceLogController extends Controller
                     // Check branch access for products
                     if (!$user->canAccessAllBranches() && $product->branch_id !== $user->branch_id) {
                         abort(403);
+                    }
+
+                    // Mahsulot avtomobil filiali omboridan bo'lishi shart (boshqa filial qoldig'i kamaymasin)
+                    if ($product->branch_id && $validated['branch_id'] && $product->branch_id !== $validated['branch_id']) {
+                        throw new \RuntimeException("«{$product->name}» boshqa filial omboriga tegishli.");
                     }
 
                     // Mahsulotni service log'ga biriktirish
@@ -223,24 +232,24 @@ class ServiceLogController extends Controller
             // Total amount ni hisoblash
             $serviceLog->calculateTotal();
 
-            // Naqd va Click to'lovlari kiritilgan bo'lsa, alohida-alohida qayd qilinadi
-            $cashAmount = (float) ($validated['cash_amount'] ?? 0);
-            $clickAmount = (float) ($validated['click_amount'] ?? 0);
+            // Kassadagi har bir to'lov usuli alohida Payment yozuvi sifatida qayd qilinadi
+            $initialPayments = [
+                'cash' => ['cash_amount', 'naqd'],
+                'card' => ['card_amount', 'karta/terminal'],
+                'click' => ['click_amount', 'Click'],
+                'payme' => ['payme_amount', 'Payme'],
+            ];
 
-            if ($cashAmount > 0) {
-                $serviceLog->addPayment(
-                    amount: $cashAmount,
-                    method: 'cash',
-                    notes: 'Boshlang\'ich to\'lov (naqd)'
-                );
-            }
+            foreach ($initialPayments as $method => [$field, $label]) {
+                $amount = (float) ($validated[$field] ?? 0);
 
-            if ($clickAmount > 0) {
-                $serviceLog->addPayment(
-                    amount: $clickAmount,
-                    method: 'click',
-                    notes: 'Boshlang\'ich to\'lov (Click)'
-                );
+                if ($amount > 0) {
+                    $serviceLog->addPayment(
+                        amount: $amount,
+                        method: $method,
+                        notes: "Boshlang'ich to'lov ({$label})"
+                    );
+                }
             }
 
             // Avtomatik eslatmalarni probeg asosida (qayta) hisoblash

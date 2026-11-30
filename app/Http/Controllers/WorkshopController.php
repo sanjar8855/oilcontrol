@@ -82,12 +82,15 @@ class WorkshopController extends Controller
             Workshop::create([
                 'user_id' => $director->id,
                 'name' => $validated['name'],
-                'owner_name' => $validated['owner_name'] ?: $validated['director_name'],
+                'owner_name' => ($validated['owner_name'] ?? null) ?: $validated['director_name'],
                 'phone' => $validated['phone'],
                 'email' => $validated['email'] ?? null,
                 'address' => $validated['address'] ?? null,
                 'subscription_plan' => $validated['subscription_plan'],
                 'subscription_expires_at' => $validated['subscription_expires_at'] ?? null,
+                // Muddat kiritilmasa — sinov muddati, aks holda kompaniya darhol "obuna tugagan"
+                // holatiga tushib, direktor hech narsa saqlay olmasdi
+                'trial_ends_at' => empty($validated['subscription_expires_at']) ? now()->addDays(config('plans.trial_days', 30)) : null,
                 'is_active' => $validated['is_active'] ?? true,
             ]);
         });
@@ -146,7 +149,7 @@ class WorkshopController extends Controller
         DB::transaction(function () use ($validated, $workshop) {
             $workshop->update([
                 'name' => $validated['name'],
-                'owner_name' => $validated['owner_name'] ?: $validated['director_name'],
+                'owner_name' => ($validated['owner_name'] ?? null) ?: $validated['director_name'],
                 'phone' => $validated['phone'],
                 'email' => $validated['email'] ?? null,
                 'address' => $validated['address'] ?? null,

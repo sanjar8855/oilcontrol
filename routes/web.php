@@ -36,6 +36,7 @@ $renderWelcome = function () {
         'canRegister' => Route::has('register'),
         'laravelVersion' => Application::VERSION,
         'phpVersion' => PHP_VERSION,
+        'plans' => config('plans.plans'),
     ]);
 };
 
@@ -196,6 +197,14 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index')->middleware('can:reports.view');
     Route::get('/reports/reminders', [ReportController::class, 'reminders'])->name('reports.reminders')->middleware('can:reports.view');
     Route::get('/reports/branches', [ReportController::class, 'branches'])->name('reports.branches')->middleware('can:reports.view');
+
+    // Interfeys tilini almashtirish (header'dagi UZ/RU tugmasi)
+    Route::patch('/locale', function (\Illuminate\Http\Request $request) {
+        $validated = $request->validate(['locale' => 'required|in:uz,ru']);
+        $request->user()->update(['locale' => $validated['locale']]);
+
+        return back();
+    })->name('locale.update');
 
     // Profil boshqaruvi
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

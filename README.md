@@ -24,9 +24,16 @@ Bu loyiha ustaxonalarga mijozlar bazasini yuritish va har 5000 km yoki belgilang
 - PostgreSQL/MySQL
 
 **Frontend:**
-- InertiaJS
-- Vue 3
-- Tailwind CSS
+- InertiaJS 2
+- React 19 + TypeScript (`resources/js`, sahifalar: `resources/js/Pages/**/*.tsx`)
+- Tailwind CSS 4, lucide-react ikonkalari
+- Umumiy UI kit: `resources/js/Components/ui.tsx`; kassa (POS): `Components/ServicePos.tsx`
+- Telegram Mini App ham React'da: `resources/js/MiniApp`
+
+**Boshlang'ich ma'lumotlar:** `php artisan migrate:fresh --seed` — faqat ma'lumotnomalar (rollar, avto
+markalari/modellari, global mahsulot katalogi) va superadmin. Kompaniya, mijoz va savdolar yaratilmaydi.
+Kirish: superadmin `+998937058855` / `password` → "Kompaniyalar → Yangi kompaniya" (direktor logini shu yerda beriladi).
+To'liq demo ustaxona kerak bo'lsa: `php artisan db:seed --class=DemoSeeder`.
 
 **Mobile (keyingi bosqich):**
 - Flutter

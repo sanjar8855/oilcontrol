@@ -146,7 +146,7 @@ class InventoryController extends Controller
             'branch',
             'user',
             'items.product' => function ($q) {
-                $q->select('id', 'name', 'unit', 'category_id')->with('category:id,name');
+                $q->select('id', 'name', 'unit', 'category_id', 'purchase_price', 'purchase_price_uzs')->with('category:id,name');
             },
         ]);
 

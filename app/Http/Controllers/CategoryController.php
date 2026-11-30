@@ -72,6 +72,7 @@ class CategoryController extends Controller
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'icon' => 'nullable|string|max:255',
+            'type' => 'nullable|in:product,expense',
             'is_active' => 'boolean',
         ]);
 
@@ -159,6 +160,7 @@ class CategoryController extends Controller
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'icon' => 'nullable|string|max:255',
+            'type' => 'nullable|in:product,expense',
             'is_active' => 'boolean',
         ]);
 

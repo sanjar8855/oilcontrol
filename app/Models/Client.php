@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Support\Str;
 
 class Client extends Model
@@ -40,6 +41,12 @@ class Client extends Model
     public function vehicles(): HasMany
     {
         return $this->hasMany(Vehicle::class);
+    }
+
+    // Mijozning barcha avtomobillari bo'yicha servis yozuvlari (nasiya hisoblash uchun)
+    public function serviceLogs(): HasManyThrough
+    {
+        return $this->hasManyThrough(ServiceLog::class, Vehicle::class);
     }
 
     /**

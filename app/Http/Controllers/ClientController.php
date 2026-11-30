@@ -28,9 +28,22 @@ class ClientController extends Controller
             $query->where('branch_id', $user->branch_id);
         }
 
-        $clients = $query->with('vehicles')
+        $search = trim((string) $request->query('search', ''));
+        if ($search !== '') {
+            $term = '%' . mb_strtolower(preg_replace('/[\s\-]+/', '', $search)) . '%';
+            $query->where(function ($q) use ($search, $term) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhereRaw("LOWER(REPLACE(REPLACE(phone, ' ', ''), '-', '')) LIKE ?", [$term])
+                    ->orWhereHas('vehicles', fn ($v) => $v->whereRaw("LOWER(REPLACE(REPLACE(plate_number, ' ', ''), '-', '')) LIKE ?", [$term]));
+            });
+        }
+
+        $clients = $query->with('vehicles:id,client_id,make,model,plate_number')
+            ->withCount('vehicles')
+            ->withSum(['serviceLogs as debt_total' => fn ($q) => $q->where('remaining_amount', '>', 0)], 'remaining_amount')
             ->latest()
-            ->paginate(10);
+            ->paginate(15)
+            ->withQueryString();
 
         // Botga ulangan mijozlar foizi — usta ustalarni ulashga undash uchun (docs 5-bo'lim)
         $statsQuery = $workshop->clients();
@@ -42,6 +55,7 @@ class ClientController extends Controller
 
         return Inertia::render('Clients/Index', [
             'clients' => $clients,
+            'filters' => ['search' => $search],
             'telegramStats' => [
                 'total' => $totalClients,
                 'linked' => $linkedClients,

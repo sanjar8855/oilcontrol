@@ -17,6 +17,8 @@ return [
         'products' => 'Mahsulotlar',
         'inventories' => 'Inventarizatsiya',
         'expenses' => 'Xarajatlar',
+        'payments' => 'To\'lovlar va nasiya',
+        'salaries' => 'Oylik maoshlar',
         'reports' => 'Hisobotlar',
         'reminder_effectiveness' => 'Eslatma effektivligi',
         'branch_comparison' => 'Filiallarni solishtirish',

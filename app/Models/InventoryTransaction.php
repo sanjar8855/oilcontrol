@@ -24,7 +24,7 @@ class InventoryTransaction extends Model
     ];
 
     protected $casts = [
-        'quantity' => 'integer',
+        'quantity' => 'decimal:2',
         'quantity_before' => 'integer',
         'quantity_after' => 'integer',
         'unit_price' => 'decimal:2',

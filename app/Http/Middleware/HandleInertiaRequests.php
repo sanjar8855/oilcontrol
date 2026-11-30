@@ -41,6 +41,9 @@ class HandleInertiaRequests extends Middleware
             'activeWorkshop' => $user && $user->isSuperAdmin()
                 ? $workshop?->only(['id', 'name'])
                 : null,
+            // Header'da ko'rsatish uchun: joriy ustaxona va xodimning filiali
+            'workshop' => $workshop?->only(['id', 'name']),
+            'branch' => $user?->branch?->only(['id', 'name']),
             'subscription' => $workshop ? [
                 'active' => $workshop->isSubscriptionActive(),
                 'onTrial' => $workshop->isOnTrial(),

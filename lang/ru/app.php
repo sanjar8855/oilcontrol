@@ -11,6 +11,8 @@ return [
         'products' => 'Товары',
         'inventories' => 'Инвентаризация',
         'expenses' => 'Расходы',
+        'payments' => 'Платежи и долги',
+        'salaries' => 'Зарплаты',
         'reports' => 'Отчёты',
         'reminder_effectiveness' => 'Эффективность напоминаний',
         'branch_comparison' => 'Сравнение филиалов',

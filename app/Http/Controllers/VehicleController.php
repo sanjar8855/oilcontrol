@@ -71,12 +71,26 @@ class VehicleController extends Controller
             }
         });
 
+        $search = trim((string) $request->query('search', ''));
+        if ($search !== '') {
+            $term = '%' . mb_strtolower(preg_replace('/[\s\-]+/', '', $search)) . '%';
+            $query->where(function ($q) use ($search, $term) {
+                $q->whereRaw("LOWER(REPLACE(REPLACE(plate_number, ' ', ''), '-', '')) LIKE ?", [$term])
+                    ->orWhere('make', 'like', "%{$search}%")
+                    ->orWhere('model', 'like', "%{$search}%")
+                    ->orWhereHas('client', fn ($c) => $c->where('name', 'like', "%{$search}%")
+                        ->orWhereRaw("LOWER(REPLACE(REPLACE(phone, ' ', ''), '-', '')) LIKE ?", [$term]));
+            });
+        }
+
         $vehicles = $query->with(['client', 'latestService'])
             ->latest()
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
 
         return Inertia::render('Vehicles/Index', [
             'vehicles' => $vehicles,
+            'filters' => ['search' => $search],
         ]);
     }
 
@@ -174,16 +188,17 @@ class VehicleController extends Controller
             ->where('is_active', true)
             ->where('stock_quantity', '>', 0);
 
-        // Branch filtering for products
-        if (!$user->canAccessAllBranches()) {
-            $productsQuery->where('branch_id', $user->branch_id);
+        // Mahsulot avtomobil (mijoz) filiali omboridan sotiladi — direktor uchun ham
+        $saleBranchId = $vehicle->client->branch_id ?? (!$user->canAccessAllBranches() ? $user->branch_id : null);
+        if ($saleBranchId) {
+            $productsQuery->where(fn ($q) => $q->where('branch_id', $saleBranchId)->orWhereNull('branch_id'));
         }
 
         $products = $productsQuery
             ->with('category')
             ->orderBy('name')
-            ->get(['id', 'name', 'unit', 'selling_price', 'selling_price_uzs', 'selling_price_usd', 'currency', 'stock_quantity', 'category_id']);
-        $products->each(fn ($product) => $product->selling_price = $product->getSellingPrice());
+            ->get(['id', 'name', 'unit', 'selling_price', 'selling_price_uzs', 'selling_price_usd', 'currency', 'exchange_rate', 'stock_quantity', 'category_id']);
+        $products->each(fn ($product) => $product->selling_price = $product->getSellingPriceUzs());
 
         return Inertia::render('Vehicles/Show', [
             'vehicle' => $vehicle,
@@ -221,13 +236,15 @@ class VehicleController extends Controller
     private function buildCarModelInfo(Vehicle $vehicle, Workshop $workshop, User $user): ?array
     {
         $carModel = CarModel::where('name', $vehicle->make)
-            ->with(['products' => function ($query) use ($workshop, $user) {
+            ->with(['products' => function ($query) use ($workshop, $user, $vehicle) {
                 $query->where('products.workshop_id', $workshop->id)
                     ->where('products.is_active', true)
                     ->where('products.stock_quantity', '>', 0);
 
-                if (!$user->canAccessAllBranches()) {
-                    $query->where('products.branch_id', $user->branch_id);
+                // Tavsiyalar ham faqat avtomobil filiali omboridan
+                $branchId = $vehicle->client->branch_id ?? (!$user->canAccessAllBranches() ? $user->branch_id : null);
+                if ($branchId) {
+                    $query->where(fn ($q) => $q->where('products.branch_id', $branchId)->orWhereNull('products.branch_id'));
                 }
             }])
             ->first();
@@ -244,7 +261,7 @@ class VehicleController extends Controller
                 'id' => $product->id,
                 'name' => $product->name,
                 'unit' => $product->unit,
-                'selling_price' => $product->getSellingPrice(),
+                'selling_price' => $product->getSellingPriceUzs(),
                 'stock_quantity' => $product->stock_quantity,
                 'quantity' => (float) $product->pivot->quantity,
             ])->all(),
