@@ -25,3 +25,6 @@ Thumbs.db
 
 # Superpowers SDD scratch workspace
 /.superpowers/
+
+# SSL (Let's Encrypt) acme-challenge
+.well-known/
