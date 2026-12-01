@@ -147,25 +147,27 @@ pastki panel hamma uchun bir xil turadi, joylar sakramaydi)*.
   route `GET /staff`. Vite `input` ga qo'shiladi. React 19, Tailwind 4,
   lucide-react, axios (mavjud stack). Ilova ichida navigatsiya uchun oddiy
   holat yoki kichik router (ixtiyoriy).
-- **Backend API:** `routes/api.php` ichida `prefix('staff')`, middleware:
-  initData tekshirish (users bot tokeni) → userni aniqlash va
-  `Auth::setUser` → workshop/obuna tekshiruvi → Spatie `can:` ruxsatlari
-  (saytdagi route'lar bilan bir xil). Kontrollerlar
-  `App\Http\Controllers\StaffApp\*` da joylashadi.
-- **Umumiy biznes mantiq:** sayt kontrollerlaridagi yozish mantiqi
-  (`ServiceLogController::store/update`, mahsulot qoldig'i, ta'minotchi
-  to'lovi va h.k.) servis/action sinflarga chiqariladi va **ham web, ham
-  API** kontrolleri ularni chaqiradi. Validatsiya qoidalari ham umumiy
-  (FormRequest yoki qoidalarni qaytaruvchi metod). Bu ishni bosqichma-bosqich,
-  o'sha bosqichda kerakli bo'limlar uchun qilinadi. Mavjud
-  `ProductCreationService` shunday namuna.
-- **Workshop/filial doirasi:** sayt ishlatadigan scoping (joriy workshop,
-  filial) API'da ham aynan shunday qo'llanadi.
-- **Obuna:** `CheckSubscription` va `EnsureActiveWorkshop` web
-  middleware'lari API guruhiga avtomatik tushmaydi. Ularning ekvivalenti
-  API'da ham ishlashi shart. Diqqat: `EnsureActiveWorkshop` allowlist'i
-  bilan bog'liq xato loyihada bir necha marta takrorlangan; yangi route'lar
-  allowlist'ga to'g'ri qo'shilganini tekshiring.
+- **Backend — "Inertia ko'prigi" (amalga oshirish paytida qabul qilingan
+  qaror, alohida JSON API o'rniga):** mavjud web route va kontrollerlar
+  o'zgarishsiz qayta ishlatiladi. Ilova har so'rovga `X-Staff-App: 1`
+  sarlavhasini qo'shadi. `StaffAppBridge` middleware (web guruhida,
+  `HandleInertiaRequests` dan oldin) bunday so'rovga `X-Inertia`,
+  `X-Inertia-Version` va `Accept: application/json` qo'yadi. Natijada
+  GET so'rovlari sahifa props'ini JSON ko'rinishida qaytaradi, validatsiya
+  xatolari 422 JSON bo'ladi, har qanday redirect esa
+  `{redirect, flash, errors}` JSON'iga aylantiriladi. Shu tarzda biznes
+  mantiq, Spatie ruxsatlari, workshop/filial doirasi, obuna
+  (`CheckSubscription`), `EnsureActiveWorkshop` va o'quv sikli
+  (`EnsureOnboardingComplete`) sayt bilan **bitta joyda** qoladi va hech
+  narsa takrorlanmaydi.
+- **Autentifikatsiya:** oddiy Laravel web sessiyasi (cookie va CSRF).
+  `/staff/auth/*` endpointlari users bot tokeni bilan `initData` ni
+  tekshiradi va `Auth::login` qiladi. Ilova har ochilganda
+  `/staff/auth/telegram` chaqiriladi va sessiya Telegram akkauntga mosligi
+  qayta tekshiriladi. Sessiya muddati tugasa (401/419), ilova shu orqali
+  avtomatik qayta kiradi.
+- **Ro'yxatdan o'tish mantig'i** `App\Actions\RegisterWorkshopOwner` ga
+  chiqariladi va uni sayt ham, ilova ham chaqiradi.
 
 ### Dizayn tili *(mening qarorim)*
 
