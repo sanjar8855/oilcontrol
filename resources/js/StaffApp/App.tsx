@@ -20,8 +20,17 @@ export default function StaffApp() {
     const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'error'; id: number } | null>(null);
 
     const authenticate = useCallback(async (): Promise<boolean> => {
+        const post = () => axios.post('/staff/auth/telegram', { initData: initData() });
         try {
-            const { data } = await axios.post('/staff/auth/telegram', { initData: initData() });
+            let data;
+            try {
+                ({ data } = await post());
+            } catch (e) {
+                // Sessiya tugagan: XSRF cookie eskirgan — sahifani GET qilib yangi token olamiz va qaytaramiz
+                if ((e as { response?: { status?: number } }).response?.status !== 419) throw e;
+                await axios.get('/staff');
+                ({ data } = await post());
+            }
             if (data.authenticated) {
                 setBoot({ status: 'ready', session: data });
                 return true;
