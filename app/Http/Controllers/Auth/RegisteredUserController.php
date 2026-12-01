@@ -2,14 +2,12 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Actions\RegisterWorkshopOwner;
 use App\Http\Controllers\Controller;
 use App\Models\User;
-use App\Models\Workshop;
-use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -29,7 +27,7 @@ class RegisteredUserController extends Controller
      *
      * @throws \Illuminate\Validation\ValidationException
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, RegisterWorkshopOwner $registerWorkshopOwner): RedirectResponse
     {
         $request->validate([
             'name' => 'required|string|max:255',
@@ -37,26 +35,7 @@ class RegisteredUserController extends Controller
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
         ]);
 
-        $user = User::create([
-            'name' => $request->name,
-            'phone' => $request->phone,
-            'password' => Hash::make($request->password),
-        ]);
-        $user->assignRole('director');
-
-        // Avtomatik Workshop yaratish
-        Workshop::create([
-            'user_id' => $user->id,
-            'name' => $request->name . ' Ustaxonasi',
-            'owner_name' => $request->name,
-            'phone' => '', // Keyinchalik profil orqali to'ldiradi
-            'subscription_plan' => 'free',
-            'subscription_expires_at' => now()->addDays(30), // 30 kunlik bepul sinov
-            'is_active' => true,
-            'onboarding_step' => 'products',
-        ]);
-
-        event(new Registered($user));
+        $user = $registerWorkshopOwner->handle($request->name, $request->phone, $request->password);
 
         Auth::login($user);
 
