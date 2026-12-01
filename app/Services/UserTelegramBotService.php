@@ -56,6 +56,14 @@ class UserTelegramBotService
         return $response->json();
     }
 
+    /** Bot chatidagi menyu tugmasi — xodimlar mini app'ini (/staff) ochadi. */
+    public function setMenuButton(string $url, string $text = 'OilControl'): array
+    {
+        return Http::post("{$this->apiUrl}/setChatMenuButton", [
+            'menu_button' => ['type' => 'web_app', 'text' => $text, 'web_app' => ['url' => $url]],
+        ])->json() ?? [];
+    }
+
     public function deleteWebhook(): array
     {
         return Http::post("{$this->apiUrl}/deleteWebhook")->json();
