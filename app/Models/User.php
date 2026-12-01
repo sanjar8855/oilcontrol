@@ -29,6 +29,7 @@ class User extends Authenticatable
         'phone_secondary',
         'telegram_chat_id',
         'telegram_verified_at',
+        'telegram_app_active',
         'locale',
         'password',
         'branch_id',
@@ -64,6 +65,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'telegram_verified_at' => 'datetime',
+            'telegram_app_active' => 'boolean',
             'password' => 'hashed',
             'salary' => 'decimal:2',
             'hire_date' => 'date',
