@@ -18,6 +18,7 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SalaryController;
 use App\Http\Controllers\ServiceLogController;
 use App\Http\Controllers\SubscriptionPaymentController;
+use App\Http\Controllers\StaffApp\AuthController as StaffAuthController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\TelegramVerificationController;
 use App\Http\Controllers\TelegramWebhookController;
@@ -50,6 +51,15 @@ Route::get('/ru', function () use ($renderWelcome) {
 
 // Telegram Mini App — mijoz Telegram ichida ochadigan, alohida (Inertia'siz) SPA qobig'i
 Route::get('/miniapp', fn () => view('miniapp'))->name('miniapp');
+
+// Xodimlar (director/menejer) Telegram Mini App'i — users bot menyusidan ochiladi
+Route::get('/staff', fn () => view('staffapp'))->name('staff');
+Route::prefix('staff/auth')->name('staff.auth.')->group(function () {
+    Route::post('/telegram', [StaffAuthController::class, 'telegram'])->name('telegram');
+    Route::post('/login', [StaffAuthController::class, 'login'])->name('login');
+    Route::post('/register', [StaffAuthController::class, 'register'])->name('register');
+    Route::post('/logout', [StaffAuthController::class, 'logout'])->name('logout');
+});
 
 Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified'])

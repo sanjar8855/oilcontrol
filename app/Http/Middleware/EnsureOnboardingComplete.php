@@ -31,7 +31,7 @@ class EnsureOnboardingComplete
             return $next($request);
         }
 
-        if ($request->routeIs('logout') || $request->routeIs('onboarding.skip') || $request->routeIs('workshops.switch*')) {
+        if ($request->routeIs('logout') || $request->routeIs('staff') || $request->routeIs('staff.auth.*') || $request->routeIs('onboarding.skip') || $request->routeIs('workshops.switch*')) {
             return $next($request);
         }
 

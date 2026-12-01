@@ -7,7 +7,7 @@ import { fileURLToPath, URL } from 'node:url';
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/js/app.tsx', 'resources/js/miniapp.tsx'],
+            input: ['resources/js/app.tsx', 'resources/js/miniapp.tsx', 'resources/js/staffapp.tsx'],
             refresh: true,
         }),
         react(),

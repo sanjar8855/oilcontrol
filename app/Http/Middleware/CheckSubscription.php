@@ -27,6 +27,8 @@ class CheckSubscription
         'global-products.*',
         'onboarding.*',
         'telegram.verify*',
+        'staff',
+        'staff.auth.*',
     ];
 
     /**
