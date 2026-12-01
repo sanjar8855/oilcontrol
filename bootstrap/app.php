@@ -15,12 +15,19 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
             \App\Http\Middleware\SetLocale::class,
+            \App\Http\Middleware\StaffAppBridge::class,
             \App\Http\Middleware\HandleInertiaRequests::class,
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
             \App\Http\Middleware\EnsureActiveWorkshop::class,
             \App\Http\Middleware\CheckSubscription::class,
             \App\Http\Middleware\EnsureOnboardingComplete::class,
         ]);
+
+        // Xodimlar mini app ko'prigi `auth` dan oldin ishlashi shart (401 JSON uchun)
+        $middleware->prependToPriorityList(
+            before: \Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests::class,
+            prepend: \App\Http\Middleware\StaffAppBridge::class,
+        );
 
         $middleware->validateCsrfTokens(except: [
             'telegram/webhook',
