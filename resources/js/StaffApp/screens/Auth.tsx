@@ -32,8 +32,6 @@ export default function AuthScreen({ onDone }: { onDone: (s: StaffSession) => vo
             const res = (err as AxiosError<{ errors?: Record<string, string[]>; message?: string; reason?: string }>).response;
             if (res?.status === 422 && res.data.errors) {
                 setErrors(Object.fromEntries(Object.entries(res.data.errors).map(([k, v]) => [k, v[0]])));
-            } else if (res?.data?.reason === 'superadmin') {
-                setMessage('Superadmin funksiyalari faqat saytda ishlaydi.');
             } else {
                 setMessage(res?.data?.message ?? "Bog'lanishda xatolik. Qayta urinib ko'ring.");
             }

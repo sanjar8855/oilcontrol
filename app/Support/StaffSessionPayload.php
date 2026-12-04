@@ -10,9 +10,12 @@ class StaffSessionPayload
     public static function for(User $user): array
     {
         $workshop = $user->currentWorkshop();
+        // Superadmin: ustaxonani sessiyadagi active_workshop_id orqali tanlaydi (saytdagi /workshops/switch).
+        $admin = $user->isSuperAdmin();
 
         return [
             'authenticated' => true,
+            'admin' => $admin,
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,
@@ -28,7 +31,7 @@ class StaffSessionPayload
                 'daysRemaining' => $workshop->daysUntilExpiry(),
                 'plan' => $workshop->subscription_plan,
             ] : null,
-            'onboarding_step' => $workshop?->isOnboarding() ? $workshop->onboarding_step : null,
+            'onboarding_step' => !$admin && $workshop?->isOnboarding() ? $workshop->onboarding_step : null,
             'locale' => app()->getLocale(),
             'translations' => trans('app'),
         ];

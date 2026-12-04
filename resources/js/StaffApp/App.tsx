@@ -1,12 +1,13 @@
 import axios from 'axios';
-import { BarChart3, Menu, Package, Truck, Wrench } from 'lucide-react';
+import { ArrowLeftRight, BarChart3, Menu, Package, ShieldCheck, Truck, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ToastContext } from './lib/hooks';
-import { setHttpHandlers } from './lib/http';
+import { send, setHttpHandlers } from './lib/http';
 import { EntryContext, NavProvider, useNav, type Tab } from './lib/nav';
 import { isOnboardingPath } from './lib/paths';
-import { SessionContext, type StaffSession } from './lib/session';
+import { SessionContext, useSession, type StaffSession } from './lib/session';
 import { applyTheme, initData, tg } from './lib/telegram';
+import AdminWorkshopPicker from './screens/AdminWorkshopPicker';
 import AuthScreen from './screens/Auth';
 import Onboarding from './screens/Onboarding';
 import { SCREENS } from './screens';
@@ -91,10 +92,12 @@ export default function StaffApp() {
     else
         content = (
             <SessionContext.Provider value={{ session: boot.session, refresh: async () => void (await authenticate()), logout }}>
-                {boot.session.onboarding_step ? (
+                {boot.session.admin && !boot.session.workshop ? (
+                    <AdminWorkshopPicker />
+                ) : boot.session.onboarding_step ? (
                     <Onboarding step={boot.session.onboarding_step} />
                 ) : (
-                    <NavProvider key={boot.session.user.id}>
+                    <NavProvider key={`${boot.session.user.id}:${boot.session.workshop?.id ?? ''}`}>
                         <Shell />
                     </NavProvider>
                 )}
@@ -148,6 +151,7 @@ function Shell() {
 
     return (
         <>
+            <AdminBanner />
             <main className="pb-[calc(72px+env(safe-area-inset-bottom))]">
                 {(Object.keys(nav.stacks) as Tab[]).map((tab) =>
                     nav.stacks[tab].map((entry, i) => {
@@ -196,5 +200,30 @@ function Shell() {
                 </div>
             </nav>
         </>
+    );
+}
+
+/** Superadmin ustaxona nomidan ishlayotganini eslatadi va boshqa ustaxonaga o'tish imkonini beradi. */
+function AdminBanner() {
+    const { session, refresh } = useSession();
+    const [busy, setBusy] = useState(false);
+    if (!session.admin || !session.workshop) return null;
+
+    const change = async () => {
+        setBusy(true);
+        await send('post', '/workshops/switch-exit');
+        await refresh();
+        setBusy(false);
+    };
+
+    return (
+        <div className="flex items-center gap-2 bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950">
+            <ShieldCheck className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">Admin rejimi: {session.workshop.name}</span>
+            <button type="button" onClick={change} disabled={busy} className="flex items-center gap-1 rounded-full bg-slate-950/10 px-2.5 py-1 active:bg-slate-950/20 disabled:opacity-60">
+                <ArrowLeftRight className="size-3.5" />
+                Almashtirish
+            </button>
+        </div>
     );
 }

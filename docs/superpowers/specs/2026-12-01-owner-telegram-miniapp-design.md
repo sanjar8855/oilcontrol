@@ -104,8 +104,12 @@ Mijozlar (avtomobil egalari) uchun mavjud "Mening garajim" mini app'i
   `initData`.
 - Shaxsiy chatda Telegram `user.id` `chat_id` ga teng, shuning uchun
   alohida ustun kerak emas *(mening qarorim)*.
-- `superadmin` roli ilovaga kirsa, "Bu funksiyalar faqat saytda" ekrani
-  ko'rsatiladi *(mening qarorim)*.
+- ~~`superadmin` roli ilovaga kirsa, "Bu funksiyalar faqat saytda" ekrani
+  ko'rsatiladi~~ — **2026-12-04 o'zgardi (foydalanuvchi qarori):** superadmin
+  kiradi, ustaxona tanlaydi (saytdagi `/workshops/switch` route'lari orqali) va
+  o'sha ustaxona nomidan ishlaydi; tepada "Admin rejimi" banneri. Superadmin
+  ustaxonaning o'quv sikliga majburlanmaydi. Global katalog va boshqa admin
+  bo'limlari baribir faqat saytda.
 - Muhim: `users.telegram_chat_id` hisobot va obuna ogohlantirishlari
   yuboriladigan kanal ham hisoblanadi. Shu sababli bog'lash xabarnomalar
   qayerga borishiga ham ta'sir qiladi (yuqoridagi A variantga qarang).

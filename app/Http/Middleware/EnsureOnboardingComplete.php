@@ -21,7 +21,8 @@ class EnsureOnboardingComplete
     {
         $user = $request->user();
 
-        if (!$user) {
+        // Superadmin ustaxona nomidan ko'rib chiqadi — uning o'quv sikliga majburlanmaydi.
+        if (!$user || $user->isSuperAdmin()) {
             return $next($request);
         }
 

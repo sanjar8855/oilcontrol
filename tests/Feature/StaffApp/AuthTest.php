@@ -108,17 +108,6 @@ class AuthTest extends TestCase
         Http::assertSent(fn ($r) => str_contains($r->url(), '/sendMessage') && $r['chat_id'] === '111');
     }
 
-    public function test_superadmin_cannot_use_app(): void
-    {
-        $admin = User::factory()->create(['phone' => '+998900000009', 'password' => 'secret123']);
-        $admin->assignRole('superadmin');
-
-        $this->postJson('/staff/auth/login', ['initData' => $this->init(901), 'phone' => '+998900000009', 'password' => 'secret123'])
-            ->assertStatus(403)->assertJson(['reason' => 'superadmin']);
-        $this->assertGuest();
-        $this->assertNull($admin->fresh()->telegram_chat_id);
-    }
-
     public function test_register_creates_verified_director_with_workshop(): void
     {
         $this->postJson('/staff/auth/register', [

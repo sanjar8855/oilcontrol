@@ -2,6 +2,8 @@ import { createContext, useContext } from 'react';
 
 export interface StaffSession {
     authenticated: true;
+    /** Superadmin: ustaxona nomidan ishlaydi (workshop null bo'lsa — tanlash ekrani). */
+    admin: boolean;
     user: { id: number; name: string; phone: string; role: string | null };
     permissions: string[];
     workshop: { id: number; name: string } | null;
@@ -34,5 +36,5 @@ export function useCan(): (permission: string) => boolean {
 /** Saytdagi "director yoki superadmin" — hamma filiallarni ko'ra oladi. */
 export function useIsDirector(): boolean {
     const { session } = useSession();
-    return session.user.role === 'director';
+    return session.user.role === 'director' || session.admin;
 }

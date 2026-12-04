@@ -33,7 +33,7 @@ class AuthController extends Controller
 
         $user = User::where('telegram_chat_id', $tg['id'])->where('telegram_app_active', true)->first();
 
-        if (!$user || $user->isSuperAdmin()) {
+        if (!$user) {
             $this->endSession($request);
 
             return response()->json(['authenticated' => false]);
@@ -57,12 +57,6 @@ class AuthController extends Controller
 
         $request->authenticate();
         $user = $request->user();
-
-        if ($user->isSuperAdmin()) {
-            $this->endSession($request);
-
-            return response()->json(['reason' => 'superadmin', 'message' => 'Superadmin funksiyalari faqat saytda.'], 403);
-        }
 
         Auth::login($user, true);
         $request->session()->regenerate();
