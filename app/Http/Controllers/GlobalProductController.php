@@ -51,7 +51,16 @@ class GlobalProductController extends Controller
         }
 
         $products = $query->orderBy('name')->paginate(30)->withQueryString();
-        $categories = GlobalCategory::withCount(['globalProducts as products_count'])->orderBy('name')->get();
+        // Faqat mahsuloti bor kategoriyalar (+ hozir tanlangani, bo'sh bo'lsa ham).
+        $categories = GlobalCategory::withCount(['globalProducts as products_count'])
+            ->where(function ($q) use ($request) {
+                $q->has('globalProducts');
+                if ($request->filled('category_id')) {
+                    $q->orWhere('id', $request->category_id);
+                }
+            })
+            ->orderBy('name')
+            ->get();
         $brands = Brand::withCount(['globalProducts as products_count'])->orderBy('name')->get();
 
         return Inertia::render('GlobalProducts/Index', [
@@ -127,7 +136,8 @@ class GlobalProductController extends Controller
     {
         $globalProduct->delete();
 
-        return redirect()->route('global-products.index')
+        // Filtrlar (brand_id, category_id, search, page) saqlanib qolishi uchun shu sahifaga qaytamiz.
+        return redirect()->back(fallback: route('global-products.index'))
             ->with('success', 'Mahsulot katalogdan o\'chirildi!');
     }
 

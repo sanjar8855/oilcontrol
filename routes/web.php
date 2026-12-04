@@ -121,7 +121,7 @@ Route::middleware('auth')->group(function () {
         Route::delete('/global-products/{globalProduct}/car-models/{carModel}', [GlobalProductController::class, 'detachCarModel'])->name('global-products.car-models.destroy');
         Route::resource('global-products', GlobalProductController::class)->except(['show']);
         Route::post('/brands', [BrandController::class, 'store'])->name('brands.store');
-        Route::resource('global-categories', GlobalCategoryController::class)->except(['show', 'create', 'edit']);
+        Route::resource('global-categories', GlobalCategoryController::class)->only(['index', 'store', 'update']);
     });
 
     // Foydalanuvchilar (Users) CRUD - Faqat superadmin va director

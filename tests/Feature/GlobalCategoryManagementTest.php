@@ -17,7 +17,8 @@ class GlobalCategoryManagementTest extends TestCase
     public function test_a_superadmin_can_view_the_global_categories_index(): void
     {
         $admin = $this->createSuperAdmin();
-        GlobalCategory::create(['name' => 'Yog\'', 'is_active' => true]);
+        $category = GlobalCategory::create(['name' => 'Yog\'', 'is_active' => true]);
+        GlobalProduct::create(['name' => 'Motor moyi', 'unit' => 'litr', 'is_active' => true, 'global_category_id' => $category->id]);
 
         $response = $this->actingAs($admin)->get(route('global-categories.index'));
 
@@ -88,28 +89,24 @@ class GlobalCategoryManagementTest extends TestCase
         ]);
     }
 
-    public function test_a_superadmin_can_delete_an_unused_global_category(): void
+    public function test_global_categories_cannot_be_deleted(): void
     {
-        $admin = $this->createSuperAdmin();
-        $category = GlobalCategory::create(['name' => 'Yog\'', 'is_active' => true]);
-
-        $response = $this->actingAs($admin)->delete(route('global-categories.destroy', $category));
-
-        $response->assertRedirect(route('global-categories.index'));
-        $this->assertDatabaseMissing('global_categories', ['id' => $category->id]);
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('global-categories.destroy'));
     }
 
-    public function test_deleting_a_global_category_with_products_is_blocked(): void
+    public function test_the_index_hides_categories_without_products(): void
     {
         $admin = $this->createSuperAdmin();
-        $category = GlobalCategory::create(['name' => 'Yog\'', 'is_active' => true]);
-        GlobalProduct::create(['name' => 'Motor moyi', 'unit' => 'litr', 'is_active' => true, 'global_category_id' => $category->id]);
+        $used = GlobalCategory::create(['name' => 'Yog\'', 'is_active' => true]);
+        GlobalCategory::create(['name' => 'Bo\'sh', 'is_active' => true]);
+        GlobalProduct::create(['name' => 'Motor moyi', 'unit' => 'litr', 'is_active' => true, 'global_category_id' => $used->id]);
 
-        $response = $this->actingAs($admin)->delete(route('global-categories.destroy', $category));
+        $response = $this->actingAs($admin)->get(route('global-categories.index'));
 
-        $response->assertRedirect(route('global-categories.index'));
-        $response->assertSessionHas('error');
-        $this->assertDatabaseHas('global_categories', ['id' => $category->id]);
+        $response->assertInertia(fn ($page) => $page
+            ->has('categories', 1)
+            ->where('categories.0.id', $used->id)
+        );
     }
 
     public function test_a_director_cannot_manage_global_categories(): void

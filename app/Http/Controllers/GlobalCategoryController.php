@@ -17,7 +17,10 @@ class GlobalCategoryController extends Controller
      */
     public function index(): Response
     {
+        // Mahsuloti yo'q kategoriyalar ro'yxatda ko'rinmaydi (lekin o'chirilmaydi —
+        // mahsulot qo'shish formasida tanlash mumkin).
         $categories = GlobalCategory::withCount('globalProducts')
+            ->has('globalProducts')
             ->orderByDesc('global_products_count')
             ->orderBy('name')
             ->get();
@@ -62,21 +65,5 @@ class GlobalCategoryController extends Controller
 
         return redirect()->route('global-categories.index')
             ->with('success', 'Kategoriya yangilandi!');
-    }
-
-    /**
-     * Remove the specified global category, unless products still use it.
-     */
-    public function destroy(GlobalCategory $globalCategory): RedirectResponse
-    {
-        if ($globalCategory->globalProducts()->exists()) {
-            return redirect()->route('global-categories.index')
-                ->with('error', 'Bu kategoriyaga mahsulotlar bog\'langan, avval ularni boshqa kategoriyaga o\'tkazing.');
-        }
-
-        $globalCategory->delete();
-
-        return redirect()->route('global-categories.index')
-            ->with('success', 'Kategoriya o\'chirildi!');
     }
 }

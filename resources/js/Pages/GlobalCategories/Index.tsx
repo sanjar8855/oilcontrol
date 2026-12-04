@@ -1,7 +1,7 @@
 import { Link, useForm } from '@inertiajs/react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Badge, Button, Card, CardHeader, Checkbox, confirmDelete, EmptyState, Field, Input, Modal, PageHeader } from '@/Components/ui';
+import { Badge, Button, Card, CardHeader, Checkbox, EmptyState, Field, Input, Modal, PageHeader } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 
 interface Category {
@@ -58,7 +58,7 @@ export default function GlobalCategoriesIndex({ categories, brands }: { categori
             )}
 
             <Card className="overflow-hidden">
-                <CardHeader title="Kategoriyalar" />
+                <CardHeader title="Kategoriyalar" description="Faqat mahsuloti bor kategoriyalar ko'rsatiladi. Bo'sh kategoriyalar mahsulot qo'shishda tanlanadi." />
                 {categories.length === 0 ? (
                     <EmptyState title="Kategoriyalar yo'q" />
                 ) : (
@@ -73,14 +73,6 @@ export default function GlobalCategoriesIndex({ categories, brands }: { categori
                                     <span className="text-xs text-slate-500">{category.global_products_count} ta mahsulot</span>
                                     <button type="button" onClick={() => open(category)} className="rounded p-1.5 text-slate-400 hover:text-slate-700" title="Tahrirlash">
                                         <Pencil className="size-4" />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => confirmDelete(route('global-categories.destroy', category.id), `"${category.name}" kategoriyasini o'chirmoqchimisiz?`)}
-                                        className="rounded p-1.5 text-slate-400 hover:text-red-600"
-                                        title="O'chirish"
-                                    >
-                                        <Trash2 className="size-4" />
                                     </button>
                                 </div>
                             </li>

@@ -120,4 +120,44 @@ class GlobalProductBrandTest extends TestCase
             ->where('products.data.0.name', 'Shell moyi')
         );
     }
+
+    public function test_deleting_a_product_keeps_the_current_filters(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $brand = Brand::create(['name' => 'Mobil', 'is_active' => true]);
+        $product = GlobalProduct::create(['name' => 'Mobil 5W-30', 'unit' => 'litr', 'brand_id' => $brand->id]);
+        $from = route('global-products.index', ['brand_id' => $brand->id, 'page' => 2]);
+
+        $response = $this->actingAs($admin)->from($from)->delete(route('global-products.destroy', $product));
+
+        $response->assertRedirect($from);
+        $this->assertModelMissing($product);
+    }
+
+    public function test_products_index_lists_only_categories_with_products_plus_the_selected_one(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $used = GlobalCategory::create(['name' => 'Yog\'', 'is_active' => true]);
+        $empty = GlobalCategory::create(['name' => 'Bo\'sh', 'is_active' => true]);
+        $selectedEmpty = GlobalCategory::create(['name' => 'Filtr', 'is_active' => true]);
+        GlobalProduct::create(['name' => 'Motor moyi', 'unit' => 'litr', 'global_category_id' => $used->id]);
+
+        $this->actingAs($admin)->get(route('global-products.index'))
+            ->assertInertia(fn ($page) => $page
+                ->has('categories', 1)
+                ->where('categories.0.id', $used->id));
+
+        $this->actingAs($admin)->get(route('global-products.index', ['category_id' => $selectedEmpty->id]))
+            ->assertInertia(fn ($page) => $page
+                ->where('categories', fn ($c) => collect($c)->pluck('id')->sort()->values()->all() === collect([$used->id, $selectedEmpty->id])->sort()->values()->all()));
+    }
+
+    public function test_create_form_still_offers_categories_without_products(): void
+    {
+        $admin = $this->createSuperAdmin();
+        GlobalCategory::create(['name' => 'Bo\'sh', 'is_active' => true]);
+
+        $this->actingAs($admin)->get(route('global-products.create'))
+            ->assertInertia(fn ($page) => $page->where('categoryNames', fn ($n) => collect($n)->contains('Bo\'sh')));
+    }
 }
