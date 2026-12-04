@@ -30,6 +30,28 @@ class AuthenticationTest extends TestCase
         $response->assertRedirect(route('dashboard', absolute: false));
     }
 
+    /**
+     * @dataProvider phoneFormats
+     */
+    public function test_users_can_authenticate_with_any_phone_format(string $typed): void
+    {
+        User::factory()->create(['phone' => '+998937058855']);
+
+        $this->post('/login', ['phone' => $typed, 'password' => 'password']);
+
+        $this->assertAuthenticated();
+    }
+
+    public static function phoneFormats(): array
+    {
+        return [
+            'faqat 9 raqam' => ['937058855'],
+            '998 bilan' => ['998937058855'],
+            'probel va tire bilan' => ['+998 93 705-88-55'],
+            'qavs bilan' => ['+998 (93) 705 88 55'],
+        ];
+    }
+
     public function test_users_can_not_authenticate_with_invalid_password(): void
     {
         $user = User::factory()->create();

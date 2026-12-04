@@ -20,6 +20,27 @@ class LoginRequest extends FormRequest
     }
 
     /**
+     * Telefonni bazadagi "+998XXXXXXXXX" formatiga keltiradi:
+     * "937058855", "998937058855", "+998 (93) 705-88-55" — barchasi bir xil bo'ladi.
+     */
+    protected function prepareForValidation(): void
+    {
+        if (! is_string($this->input('phone'))) {
+            return;
+        }
+
+        $digits = preg_replace('/\D+/', '', $this->input('phone'));
+
+        if (strlen($digits) === 9) {
+            $digits = '998'.$digits;
+        }
+
+        if (strlen($digits) === 12 && str_starts_with($digits, '998')) {
+            $this->merge(['phone' => '+'.$digits]);
+        }
+    }
+
+    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
