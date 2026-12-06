@@ -11,10 +11,10 @@ class GlobalProduct extends Model
 {
     /**
      * Tizim so'mda ishlaydi: prays-listlardagi dollar narxlar katalogga shu
-     * kurs bo'yicha so'mga o'girilib yoziladi (O'zR Markaziy banki, 05.12.2026).
+     * kurs bo'yicha so'mga o'girilib yoziladi (06.12.2026 da belgilangan).
      * Dollar faqat ta'minotchi bilan hisob-kitob uchun.
      */
-    public const USD_RATE = 12084.47;
+    public const USD_RATE = 12070;
 
     /** Dollar narxni so'mga o'giradi va 100 so'mga yaxlitlaydi. */
     public static function usdToUzs(float $usd): float

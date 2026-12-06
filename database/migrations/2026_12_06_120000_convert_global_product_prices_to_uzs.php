@@ -6,13 +6,13 @@ use Illuminate\Support\Facades\File;
 
 /**
  * Tizim so'mda ishlaydi: global katalogdagi dollar tavsiya narxlarni bir marta
- * so'mga o'giradi (O'zR Markaziy banki kursi 05.12.2026: 1 $ = 12 084.47 so'm,
+ * so'mga o'giradi (1 $ = 12 070 so'm, 06.12.2026 da belgilangan,
  * 100 so'mga yaxlitlanadi). Asl dollar qiymatlar zaxira faylga yoziladi —
  * down() shu fayldan qaytaradi.
  */
 return new class extends Migration
 {
-    private const RATE = 12084.47;
+    private const RATE = 12070;
 
     private function backupPath(): string
     {
