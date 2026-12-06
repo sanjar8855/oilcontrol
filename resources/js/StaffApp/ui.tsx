@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Loader2, Lock, Search, WifiOff, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Loader2, Lock, Search, WifiOff, X } from 'lucide-react';
 import { useEffect, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { cx } from '@/Components/ui';
 import type { PageState } from './lib/hooks';
@@ -142,6 +142,47 @@ export function Row({
 }
 
 /** Kalit — qiymat qatori (ko'rish ekranlari uchun). */
+/** Tanlanadigan qator (checkbox). `disabled` — tanlab bo'lmaydi (masalan allaqachon qo'shilgan). */
+export function CheckRow({
+    title,
+    subtitle,
+    right,
+    checked,
+    disabled,
+    onToggle,
+}: {
+    title: ReactNode;
+    subtitle?: ReactNode;
+    right?: ReactNode;
+    checked: boolean;
+    disabled?: boolean;
+    onToggle: () => void;
+}) {
+    return (
+        <button
+            type="button"
+            onClick={disabled ? undefined : onToggle}
+            disabled={disabled}
+            className={cx('flex w-full items-center gap-3 px-4 py-3 text-left', disabled ? 'opacity-60' : 'active:bg-slate-50 dark:active:bg-slate-800/60')}
+        >
+            <span
+                className={cx(
+                    'flex size-6 shrink-0 items-center justify-center rounded-lg border-2 transition',
+                    checked ? 'border-amber-500 bg-amber-500 text-slate-950' : 'border-slate-300 dark:border-slate-600',
+                    disabled && 'border-emerald-500 bg-emerald-500 text-white',
+                )}
+            >
+                {(checked || disabled) && <Check className="size-4" strokeWidth={3} />}
+            </span>
+            <span className="min-w-0 flex-1">
+                <span className="block text-[15px] leading-snug font-medium">{title}</span>
+                {subtitle && <span className="block truncate text-xs text-slate-500">{subtitle}</span>}
+            </span>
+            {right !== undefined && <span className="shrink-0 text-right text-sm font-semibold [font-variant-numeric:tabular-nums]">{right}</span>}
+        </button>
+    );
+}
+
 export function Info({ items }: { items: [ReactNode, ReactNode][] }) {
     return (
         <>

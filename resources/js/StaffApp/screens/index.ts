@@ -1,10 +1,12 @@
 import type { ComponentType } from 'react';
 import { ClientForm, ClientShow, Clients } from './more/clients';
 import { BranchForm, Branches, CarMakes, ExpenseForm, Expenses, More, Profile, Salaries, SalaryCreate, SalaryShow, UserForm, UserShow, UsersList } from './more/more';
+import { GlobalCatalog, GlobalProducts } from './more/globalCatalog';
 import { PaymentShow, Payments } from './more/payments';
 import { VehicleForm, VehicleShow, Vehicles } from './more/vehicles';
+import { Catalog, CatalogBrand, CatalogCopy, CatalogPick } from './products/catalog';
 import { AdjustStock, ProductForm, ProductShow, Products } from './products/products';
-import { BulkCreate, Catalog, Categories, CategoryForm, Inventories, InventoryCreate, InventoryShow } from './products/stock';
+import { BulkCreate, Categories, CategoryForm, Inventories, InventoryCreate, InventoryShow } from './products/stock';
 import { ReportBranches, ReportReminders, Reports } from './reports';
 import NewService from './service/NewService';
 import PaymentCreate from './service/PaymentCreate';
@@ -31,6 +33,9 @@ export const SCREENS: Record<string, ComponentType<any>> = {
     productForm: ProductForm,
     adjustStock: AdjustStock,
     catalog: Catalog,
+    catalogBrand: CatalogBrand,
+    catalogPick: CatalogPick,
+    catalogCopy: CatalogCopy,
     bulkCreate: BulkCreate,
     inventories: Inventories,
     inventoryCreate: InventoryCreate,
@@ -67,4 +72,6 @@ export const SCREENS: Record<string, ComponentType<any>> = {
     branches: Branches,
     branchForm: BranchForm,
     carMakes: CarMakes,
+    globalCatalog: GlobalCatalog,
+    globalProducts: GlobalProducts,
 };

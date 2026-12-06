@@ -7,6 +7,7 @@ use App\Models\CarMake;
 use App\Models\CarModel;
 use App\Models\GlobalCategory;
 use App\Models\GlobalProduct;
+use App\Services\GlobalProductMatcher;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -34,13 +35,9 @@ class GlobalProductController extends Controller
     {
         $query = GlobalProduct::with(['globalCategory', 'brand']);
 
-        if ($request->filled('category_id')) {
-            $query->where('global_category_id', $request->category_id);
-        }
-
-        if ($request->filled('brand_id')) {
-            $query->where('brand_id', $request->brand_id);
-        }
+        // "none" — kategoriyasiz / brendsiz mahsulotlar
+        GlobalProductMatcher::applyFilter($query, 'global_category_id', $request->input('category_id'));
+        GlobalProductMatcher::applyFilter($query, 'brand_id', $request->input('brand_id'));
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -55,7 +52,7 @@ class GlobalProductController extends Controller
         $categories = GlobalCategory::withCount(['globalProducts as products_count'])
             ->where(function ($q) use ($request) {
                 $q->has('globalProducts');
-                if ($request->filled('category_id')) {
+                if (is_numeric($request->input('category_id'))) {
                     $q->orWhere('id', $request->category_id);
                 }
             })
@@ -65,7 +62,7 @@ class GlobalProductController extends Controller
         $brands = Brand::withCount(['globalProducts as products_count'])
             ->where(function ($q) use ($request) {
                 $q->has('globalProducts');
-                if ($request->filled('brand_id')) {
+                if (is_numeric($request->input('brand_id'))) {
                     $q->orWhere('id', $request->brand_id);
                 }
             })
@@ -77,7 +74,38 @@ class GlobalProductController extends Controller
             'categories' => $categories,
             'brands' => $brands,
             'filters' => $request->only(['category_id', 'brand_id', 'search']),
+            'uncategorizedCount' => GlobalProduct::whereNull('global_category_id')->count(),
+            'unbrandedCount' => GlobalProduct::whereNull('brand_id')->count(),
+            // Ommaviy o'tkazish uchun — bo'sh kategoriya/brendlar ham
+            'categoryOptions' => GlobalCategory::orderBy('name')->get(['id', 'name']),
+            'brandOptions' => Brand::orderBy('name')->get(['id', 'name']),
         ]);
+    }
+
+    /**
+     * Tanlangan global mahsulotlarni bitta kategoriyaga yoki brendga
+     * ommaviy o'tkazadi (value_id = null — bog'lanishni olib tashlaydi).
+     */
+    public function bulkAssign(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer|exists:global_products,id',
+            'field' => 'required|in:category,brand',
+            'value_id' => [
+                'nullable',
+                'integer',
+                $request->input('field') === 'brand' ? 'exists:brands,id' : 'exists:global_categories,id',
+            ],
+        ]);
+
+        $column = $validated['field'] === 'brand' ? 'brand_id' : 'global_category_id';
+        $count = GlobalProduct::whereIn('id', $validated['ids'])->update([$column => $validated['value_id'] ?? null]);
+
+        $what = $validated['field'] === 'brand' ? 'brend' : 'kategoriya';
+
+        return redirect()->back(fallback: route('global-products.index'))
+            ->with('success', "{$count} ta mahsulotning {$what}i yangilandi!");
     }
 
     public function create(): Response

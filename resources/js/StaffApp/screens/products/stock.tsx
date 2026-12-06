@@ -1,119 +1,17 @@
-import { Check, ClipboardCheck, FolderTree, Plus, Trash2 } from 'lucide-react';
+import { ClipboardCheck, FolderTree, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { formatDate, formatMoney, formatQty, num } from '@/lib/format';
+import { formatDate, formatQty, num } from '@/lib/format';
 import type { Category } from '@/types';
 import { str } from '../../form';
 import { useAction, useAfterSave, useForm, usePage, usePaged, useToast } from '../../lib/hooks';
 import { firstError, send } from '../../lib/http';
 import { useNav } from '../../lib/nav';
-import { confirmAsk, haptic } from '../../lib/telegram';
-import { Badge, Button, cx, Empty, Field, Gate, IconButton, Input, LoadMore, Row, Screen, SearchBar, Section, Segmented, Select, Sheet } from '../../ui';
+import { confirmAsk } from '../../lib/telegram';
+import { Badge, Button, cx, Empty, Gate, IconButton, Input, LoadMore, Row, Screen, SearchBar, Section, Segmented, Select } from '../../ui';
 import FormScreen from '../FormScreen';
 import { UNITS } from './products';
 
 type Paged<T> = { data: T[]; current_page: number; last_page: number; total: number };
-
-/* ---------- Katalog ---------- */
-
-type GlobalProduct = {
-    id: number;
-    name: string;
-    unit: string;
-    sku: string | null;
-    recommended_price: string | null;
-    currency?: 'UZS' | 'USD' | null;
-    volume_liters: string | null;
-    brand?: { name: string } | null;
-    global_category?: { name: string } | null;
-};
-
-export function Catalog() {
-    const [search, setSearch] = useState('');
-    const [picked, setPicked] = useState<GlobalProduct | null>(null);
-    const [copied, setCopied] = useState<number[]>([]);
-    const list = usePaged<GlobalProduct, { products: Paged<GlobalProduct>; copiedGlobalProductIds: number[] }>(
-        route('products.catalog'),
-        search ? { search } : {},
-        (p) => p.products,
-    );
-    useEffect(() => {
-        if (list.state.data) setCopied(list.state.data.copiedGlobalProductIds);
-    }, [list.state.data]);
-
-    return (
-        <Screen title="Katalogdan qo'shish">
-            <SearchBar value={search} onChange={setSearch} placeholder="Moy, filtr, antifriz…" />
-            <Gate state={list.state}>
-                {() =>
-                    list.items.length === 0 ? (
-                        <Empty text="Katalogda topilmadi" />
-                    ) : (
-                        <Section>
-                            {list.items.map((g) => {
-                                const done = copied.includes(g.id);
-                                return (
-                                    <Row
-                                        key={g.id}
-                                        title={g.name}
-                                        subtitle={[g.brand?.name, g.global_category?.name].filter(Boolean).join(' · ')}
-                                        right={done ? <Check className="size-5 text-emerald-600" /> : g.recommended_price ? formatMoney(g.recommended_price, g.currency === 'USD' ? 'USD' : 'UZS') : undefined}
-                                        rightSub={done ? 'qo\'shilgan' : undefined}
-                                        onClick={done ? undefined : () => setPicked(g)}
-                                    />
-                                );
-                            })}
-                        </Section>
-                    )
-                }
-            </Gate>
-            <LoadMore hasMore={list.hasMore} loading={list.loading} onClick={list.loadMore} />
-            {picked && <CopySheet product={picked} onClose={() => setPicked(null)} onDone={(id) => (setCopied((c) => [...c, id]), setPicked(null))} />}
-        </Screen>
-    );
-}
-
-function CopySheet({ product, onClose, onDone }: { product: GlobalProduct; onClose: () => void; onDone: (id: number) => void }) {
-    const toast = useToast();
-    const [busy, setBusy] = useState(false);
-    const [d, setD] = useState({ purchase_price: '', selling_price: str(product.recommended_price && product.currency !== 'USD' ? Math.round(num(product.recommended_price)) : ''), stock_quantity: '0', min_stock_level: '0' });
-    const set = (k: keyof typeof d, v: string) => setD((x) => ({ ...x, [k]: v }));
-
-    const save = async () => {
-        setBusy(true);
-        const res = await send('post', route('products.copy-from-catalog'), {
-            items: [{ global_product_id: product.id, purchase_price: num(d.purchase_price), selling_price: num(d.selling_price), stock_quantity: num(d.stock_quantity), min_stock_level: num(d.min_stock_level) }],
-        });
-        setBusy(false);
-        if (!res.ok) return toast.show(firstError(res) ?? 'Xatolik', 'error');
-        haptic('success');
-        toast.show(res.flash?.success ?? "Qo'shildi");
-        onDone(product.id);
-    };
-
-    return (
-        <Sheet open onClose={onClose} title={product.name}>
-            <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                    <Field label="Kirim narxi">
-                        <Input inputMode="decimal" value={d.purchase_price} onChange={(e) => set('purchase_price', e.target.value)} />
-                    </Field>
-                    <Field label="Sotuv narxi">
-                        <Input inputMode="decimal" value={d.selling_price} onChange={(e) => set('selling_price', e.target.value)} />
-                    </Field>
-                    <Field label={`Qoldiq (${product.unit})`}>
-                        <Input inputMode="decimal" value={d.stock_quantity} onChange={(e) => set('stock_quantity', e.target.value)} />
-                    </Field>
-                    <Field label="Minimal qoldiq">
-                        <Input inputMode="decimal" value={d.min_stock_level} onChange={(e) => set('min_stock_level', e.target.value)} />
-                    </Field>
-                </div>
-                <Button onClick={save} loading={busy}>
-                    Omborga qo'shish
-                </Button>
-            </div>
-        </Sheet>
-    );
-}
 
 /* ---------- Ommaviy qo'shish ---------- */
 

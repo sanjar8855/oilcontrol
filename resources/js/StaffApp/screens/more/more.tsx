@@ -1,4 +1,4 @@
-import { Banknote, Building2, Car, CreditCard, Factory, Globe, KeyRound, LogOut, Monitor, Pencil, Plus, Trash2, UserCircle2, Users, Wallet } from 'lucide-react';
+import { Banknote, Building2, Car, CreditCard, Factory, Globe, KeyRound, Library, LogOut, Monitor, Pencil, Plus, Trash2, UserCircle2, Users, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { EMPLOYMENT_LABELS, formatDate, formatMoney, PAYMENT_METHOD_LABELS, ROLE_LABELS, today } from '@/lib/format';
 import type { Expense, Salary, User } from '@/types';
@@ -30,6 +30,7 @@ export function More() {
         ['users', 'Xodimlar', UserCircle2, 'users.manage'],
         ['branches', 'Filiallar', Building2, 'branches.manage'],
         ['carMakes', 'Mashina modellari', Factory, 'car-makes.manage'],
+        ['globalCatalog', 'Global katalog', Library, 'global-products.manage'],
     ];
     const allowed = items.filter(([, , , perm]) => can(perm));
 

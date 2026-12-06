@@ -6,6 +6,7 @@ use App\Exports\ProductsExport;
 use App\Models\Brand;
 use App\Models\CarMake;
 use App\Models\GlobalCategory;
+use App\Models\GlobalProduct;
 use App\Models\Product;
 use App\Models\InventoryTransaction;
 use App\Services\GlobalProductMatcher;
@@ -296,8 +297,8 @@ class ProductController extends Controller
         $products = $matcher
             ->catalogQuery(
                 $request->filled('search') ? $request->string('search')->toString() : null,
-                $request->filled('category_id') ? $request->integer('category_id') : null,
-                $request->filled('brand_id') ? $request->integer('brand_id') : null
+                $request->input('category_id'),
+                $request->input('brand_id')
             )
             ->paginate(30)
             ->withQueryString();
@@ -306,10 +307,31 @@ class ProductController extends Controller
             ->whereNotNull('global_product_id')
             ->pluck('global_product_id');
 
+        // Mini app: brend → kategoriya → mahsulotlar. Brend tanlanganda shu brend
+        // ichidagi kategoriyalar (faol mahsulotlar soni bilan) qaytariladi.
+        $brandCategories = null;
+        $brandUncategorizedCount = null;
+        if ($request->filled('brand_id')) {
+            $scope = function ($q) use ($request) {
+                $q->where('is_active', true);
+                GlobalProductMatcher::applyFilter($q, 'brand_id', $request->input('brand_id'));
+            };
+            $brandCategories = GlobalCategory::whereHas('globalProducts', $scope)
+                ->withCount(['globalProducts as products_count' => $scope])
+                ->orderByDesc('products_count')
+                ->orderBy('name')
+                ->get(['id', 'name']);
+            $brandUncategorizedCount = GlobalProduct::whereNull('global_category_id')->where($scope)->count();
+        }
+
         return Inertia::render('Products/Catalog', [
             'products' => $products,
-            'categories' => GlobalCategory::withCount(['globalProducts as products_count'])->orderBy('name')->get(),
-            'brands' => Brand::withCount(['globalProducts as products_count'])->orderBy('name')->get(),
+            'brandCategories' => $brandCategories,
+            'brandUncategorizedCount' => $brandUncategorizedCount,
+            'unbrandedCount' => GlobalProduct::where('is_active', true)->whereNull('brand_id')->count(),
+            // Soni — faqat katalogda ko'rinadigan (faol) mahsulotlar bo'yicha
+            'categories' => GlobalCategory::withCount(['globalProducts as products_count' => fn ($q) => $q->where('is_active', true)])->orderBy('name')->get(),
+            'brands' => Brand::withCount(['globalProducts as products_count' => fn ($q) => $q->where('is_active', true)])->orderBy('name')->get(),
             'copiedGlobalProductIds' => $copiedGlobalProductIds,
             'filters' => $request->only(['category_id', 'brand_id', 'search']),
         ]);

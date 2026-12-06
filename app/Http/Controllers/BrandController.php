@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Brand;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class BrandController extends Controller
@@ -28,5 +29,20 @@ class BrandController extends Controller
         }
 
         return response()->json(['id' => $brand->id, 'name' => $brand->name]);
+    }
+
+    /**
+     * Brend nomini o'zgartirish (global katalog sahifasidan).
+     */
+    public function update(Request $request, Brand $brand): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255|unique:brands,name,' . $brand->id,
+        ]);
+
+        $brand->update(['name' => trim($validated['name'])]);
+
+        return redirect()->route('global-categories.index')
+            ->with('success', 'Brend yangilandi!');
     }
 }

@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
-import { ListPlus, Library, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { useState } from 'react';
+import { FolderInput, ListPlus, Library, Pencil, Plus, Trash2, X } from 'lucide-react';
 import CatalogBrowse from '@/Components/CatalogBrowse';
 import SearchInput from '@/Components/SearchInput';
 import { Badge, Button, Card, confirmDelete, EmptyState, LinkButton, PageHeader, Pagination, Select, Table, Td, Th, Tr } from '@/Components/ui';
@@ -25,10 +26,28 @@ interface Props {
     categories: { id: number; name: string; products_count: number }[];
     brands: { id: number; name: string; products_count: number }[];
     filters: { category_id?: string; brand_id?: string; search?: string };
+    uncategorizedCount: number;
+    unbrandedCount: number;
+    categoryOptions: { id: number; name: string }[];
+    brandOptions: { id: number; name: string }[];
     [key: string]: unknown;
 }
 
-export default function GlobalProductsIndex({ products, categories, brands, filters }: Props) {
+export default function GlobalProductsIndex({ products, categories, brands, filters, uncategorizedCount, unbrandedCount, categoryOptions, brandOptions }: Props) {
+    const [selected, setSelected] = useState<number[]>([]);
+    const [field, setField] = useState<'category' | 'brand'>('category');
+    const [valueId, setValueId] = useState('');
+    const [busy, setBusy] = useState(false);
+    const pageIds = products.data.map((p) => p.id);
+    const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
+    const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+    const toggleAll = () => setSelected((s) => (allSelected ? s.filter((id) => !pageIds.includes(id)) : [...new Set([...s, ...pageIds])]));
+    const assign = () =>
+        router.post(
+            route('global-products.bulk-assign'),
+            { ids: selected, field, value_id: valueId === 'none' ? null : Number(valueId) },
+            { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false), onSuccess: () => setSelected([]) },
+        );
     const browsing = !filters.search && !filters.category_id && !filters.brand_id;
     const apply = (patch: Props['filters']) =>
         router.get(route('global-products.index'), Object.fromEntries(Object.entries({ ...filters, ...patch }).filter(([, v]) => v)), { preserveState: true, preserveScroll: true, replace: true });
@@ -54,6 +73,7 @@ export default function GlobalProductsIndex({ products, categories, brands, filt
                 <SearchInput value={filters.search} placeholder="Nomi, artikul, OEM…" />
                 <Select value={filters.category_id ?? ''} onChange={(e) => apply({ category_id: e.target.value })} className="h-9 w-auto min-w-44">
                     <option value="">Barcha kategoriyalar</option>
+                    {uncategorizedCount > 0 && <option value="none">Kategoriyasiz ({uncategorizedCount})</option>}
                     {categories.map((c) => (
                         <option key={c.id} value={c.id}>
                             {c.name} ({c.products_count})
@@ -62,6 +82,7 @@ export default function GlobalProductsIndex({ products, categories, brands, filt
                 </Select>
                 <Select value={filters.brand_id ?? ''} onChange={(e) => apply({ brand_id: e.target.value })} className="h-9 w-auto min-w-40">
                     <option value="">Barcha brendlar</option>
+                    {unbrandedCount > 0 && <option value="none">Brendsiz ({unbrandedCount})</option>}
                     {brands.map((b) => (
                         <option key={b.id} value={b.id}>
                             {b.name} ({b.products_count})
@@ -75,6 +96,37 @@ export default function GlobalProductsIndex({ products, categories, brands, filt
                 )}
             </Card>
 
+            {selected.length > 0 && (
+                <Card className="sticky top-2 z-10 flex flex-wrap items-center gap-3 border-amber-300 p-3 dark:border-amber-700">
+                    <span className="text-sm font-semibold">{selected.length} ta tanlandi</span>
+                    <Select value={field} onChange={(e) => (setField(e.target.value as 'category' | 'brand'), setValueId(''))} className="h-9 w-auto">
+                        <option value="category">Kategoriyaga o'tkazish</option>
+                        <option value="brand">Brendga o'tkazish</option>
+                    </Select>
+                    <Select value={valueId} onChange={(e) => setValueId(e.target.value)} className="h-9 w-auto min-w-44">
+                        <option value="">Tanlang…</option>
+                        <option value="none">{field === 'category' ? '✕ Kategoriyani olib tashlash' : '✕ Brendni olib tashlash'}</option>
+                        {(field === 'category' ? categoryOptions : brandOptions).map((o) => (
+                            <option key={o.id} value={o.id}>
+                                {o.name}
+                            </option>
+                        ))}
+                    </Select>
+                    <Button size="sm" icon={<FolderInput className="size-4" />} loading={busy} disabled={!valueId} onClick={assign}>
+                        Qo'llash
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setSelected([])}>
+                        Bekor qilish
+                    </Button>
+                </Card>
+            )}
+
+            {browsing && uncategorizedCount > 0 && (
+                <button type="button" onClick={() => apply({ category_id: 'none' })} className="w-full rounded-xl border border-dashed border-amber-400 bg-amber-50 px-4 py-3 text-left text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+                    <b>{uncategorizedCount} ta mahsulot</b> kategoriyasiz — ko'rish va ommaviy kategoriyaga o'tkazish
+                </button>
+            )}
+
             {browsing ? (
                 <CatalogBrowse brands={brands} categories={categories} onSelectBrand={(id) => apply({ brand_id: String(id) })} onSelectCategory={(id) => apply({ category_id: String(id) })} />
             ) : (
@@ -85,6 +137,9 @@ export default function GlobalProductsIndex({ products, categories, brands, filt
                         <Table>
                             <thead>
                                 <tr>
+                                    <Th className="w-10">
+                                        <input type="checkbox" checked={allSelected} onChange={toggleAll} className="size-4 rounded accent-amber-500" aria-label="Hammasini tanlash" />
+                                    </Th>
                                     <Th>Mahsulot</Th>
                                     <Th>Kategoriya / brend</Th>
                                     <Th>Birlik</Th>
@@ -95,6 +150,9 @@ export default function GlobalProductsIndex({ products, categories, brands, filt
                             <tbody>
                                 {products.data.map((product) => (
                                     <Tr key={product.id} className={!product.is_active ? 'opacity-50' : undefined}>
+                                        <Td>
+                                            <input type="checkbox" checked={selected.includes(product.id)} onChange={() => toggle(product.id)} className="size-4 rounded accent-amber-500" aria-label="Tanlash" />
+                                        </Td>
                                         <Td>
                                             <div className="font-semibold">{product.name}</div>
                                             <div className="font-mono text-[11px] text-slate-500">

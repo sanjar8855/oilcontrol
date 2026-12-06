@@ -31,6 +31,7 @@ const RULES: [RegExp, string, Tab?][] = [
     [/^\/users$/, 'users'],
     [/^\/branches$/, 'branches'],
     [/^\/car-makes$/, 'carMakes'],
+    [/^\/global-categories$/, 'globalCatalog'],
     [/^\/profile$/, 'profile'],
 ];
 

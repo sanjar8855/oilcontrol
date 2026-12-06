@@ -34,6 +34,9 @@ class GlobalCategoryController extends Controller
         return Inertia::render('GlobalCategories/Index', [
             'categories' => $categories,
             'brands' => $brands,
+            // Mahsuloti yo'q kategoriya/brendlar (mini app'da nomini tahrirlash uchun)
+            'emptyCategories' => GlobalCategory::doesntHave('globalProducts')->orderBy('name')->get(['id', 'name', 'is_active']),
+            'emptyBrands' => Brand::doesntHave('globalProducts')->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

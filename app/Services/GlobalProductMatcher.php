@@ -71,17 +71,12 @@ class GlobalProductMatcher
      * so'rovini quradi. `ProductController::catalog()` va
      * `OnboardingController::products()` ikkalasi ham shundan foydalanadi.
      */
-    public function catalogQuery(?string $search, ?int $categoryId = null, ?int $brandId = null): Builder
+    public function catalogQuery(?string $search, int|string|null $categoryId = null, int|string|null $brandId = null): Builder
     {
         $query = GlobalProduct::with(['globalCategory', 'brand'])->where('is_active', true);
 
-        if ($categoryId) {
-            $query->where('global_category_id', $categoryId);
-        }
-
-        if ($brandId) {
-            $query->where('brand_id', $brandId);
-        }
+        self::applyFilter($query, 'global_category_id', $categoryId);
+        self::applyFilter($query, 'brand_id', $brandId);
 
         if ($search) {
             $query->where(function ($q) use ($search) {
@@ -91,5 +86,18 @@ class GlobalProductMatcher
         }
 
         return $query->orderBy('name');
+    }
+
+    /**
+     * Kategoriya/brend filtri: raqam — shu id, "none" — bog'lanmaganlar
+     * (kategoriyasiz/brendsiz), bo'sh — filtr yo'q.
+     */
+    public static function applyFilter(Builder $query, string $column, int|string|null $value): void
+    {
+        if ($value === 'none') {
+            $query->whereNull($column);
+        } elseif ($value !== null && $value !== '' && is_numeric($value)) {
+            $query->where($column, (int) $value);
+        }
     }
 }
