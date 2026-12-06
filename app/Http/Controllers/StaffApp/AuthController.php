@@ -48,11 +48,23 @@ class AuthController extends Controller
         return response()->json(StaffSessionPayload::for($user));
     }
 
+    /** Brauzer / PWA (Telegram'siz): joriy sessiya bo'lsa — ma'lumotini qaytaradi. */
+    public function session(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        return response()->json($user ? StaffSessionPayload::for($user) : ['authenticated' => false]);
+    }
+
     public function login(LoginRequest $request): JsonResponse
     {
-        $tg = $this->telegramUser($request);
-        if (!$tg) {
-            return $this->invalidSignature();
+        // Telegram ichida — imzo tekshiriladi va akkaunt bog'lanadi; brauzerda (initData yo'q) — oddiy kirish.
+        $tg = null;
+        if ($request->filled('initData')) {
+            $tg = $this->telegramUser($request);
+            if (!$tg) {
+                return $this->invalidSignature();
+            }
         }
 
         $request->authenticate();
@@ -60,16 +72,21 @@ class AuthController extends Controller
 
         Auth::login($user, true);
         $request->session()->regenerate();
-        $this->linker->link($user, $tg['id']);
+        if ($tg) {
+            $this->linker->link($user, $tg['id']);
+        }
 
         return response()->json(StaffSessionPayload::for($user->fresh()));
     }
 
     public function register(Request $request, RegisterWorkshopOwner $registerWorkshopOwner): JsonResponse
     {
-        $tg = $this->telegramUser($request);
-        if (!$tg) {
-            return $this->invalidSignature();
+        $tg = null;
+        if ($request->filled('initData')) {
+            $tg = $this->telegramUser($request);
+            if (!$tg) {
+                return $this->invalidSignature();
+            }
         }
 
         $request->validate([
@@ -79,7 +96,9 @@ class AuthController extends Controller
         ]);
 
         $user = $registerWorkshopOwner->handle($request->name, $request->phone, $request->password);
-        $this->linker->link($user, $tg['id']);
+        if ($tg) {
+            $this->linker->link($user, $tg['id']);
+        }
 
         $this->endSession($request);
         Auth::login($user, true);

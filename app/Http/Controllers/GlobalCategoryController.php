@@ -26,6 +26,7 @@ class GlobalCategoryController extends Controller
             ->get();
 
         $brands = Brand::withCount(['globalProducts as products_count'])
+            ->has('globalProducts')
             ->orderByDesc('products_count')
             ->orderBy('name')
             ->get();

@@ -2,7 +2,7 @@ import axios, { AxiosError } from 'axios';
 import { Droplets } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { StaffSession } from '../lib/session';
-import { haptic, initData } from '../lib/telegram';
+import { haptic, inTelegram, initData } from '../lib/telegram';
 import { Button, Field, Input, Segmented } from '../ui';
 
 type Mode = 'login' | 'register';
@@ -24,7 +24,7 @@ export default function AuthScreen({ onDone }: { onDone: (s: StaffSession) => vo
         setMessage(null);
         try {
             const payload = mode === 'login' ? { phone: data.phone, password: data.password } : data;
-            const res = await axios.post(`/staff/auth/${mode}`, { ...payload, initData: initData() }, { headers: { Accept: 'application/json' } });
+            const res = await axios.post(`/staff/auth/${mode}`, inTelegram ? { ...payload, initData: initData() } : payload, { headers: { Accept: 'application/json' } });
             haptic('success');
             onDone(res.data);
         } catch (err) {
@@ -47,7 +47,7 @@ export default function AuthScreen({ onDone }: { onDone: (s: StaffSession) => vo
                     <Droplets className="size-7" />
                 </span>
                 <h1 className="text-2xl font-bold">OilControl</h1>
-                <p className="mt-1 text-sm text-slate-500">Ustaxonangizni Telegram'dan boshqaring</p>
+                <p className="mt-1 text-sm text-slate-500">Ustaxonangizni telefondan boshqaring</p>
             </div>
 
             <Segmented<Mode>

@@ -6,14 +6,14 @@ import { send, setHttpHandlers } from './lib/http';
 import { EntryContext, NavProvider, useNav, type Tab } from './lib/nav';
 import { isOnboardingPath } from './lib/paths';
 import { SessionContext, useSession, type StaffSession } from './lib/session';
-import { applyTheme, initData, tg } from './lib/telegram';
+import { applyTheme, inTelegram, initData, tg } from './lib/telegram';
 import AdminWorkshopPicker from './screens/AdminWorkshopPicker';
 import AuthScreen from './screens/Auth';
 import Onboarding from './screens/Onboarding';
 import { SCREENS } from './screens';
 import { cx, Empty, Loading } from './ui';
 
-type Boot = { status: 'loading' } | { status: 'no-telegram' } | { status: 'guest' } | { status: 'error' } | { status: 'ready'; session: StaffSession };
+type Boot = { status: 'loading' } | { status: 'guest' } | { status: 'error' } | { status: 'ready'; session: StaffSession };
 
 /** Xodimlar (director/menejer) Telegram Mini App'i. */
 export default function StaffApp() {
@@ -21,7 +21,8 @@ export default function StaffApp() {
     const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'error'; id: number } | null>(null);
 
     const authenticate = useCallback(async (): Promise<boolean> => {
-        const post = () => axios.post('/staff/auth/telegram', { initData: initData() });
+        // Telegram ichida — imzo orqali avtomatik kirish; brauzer/PWA'da — joriy sessiya (remember cookie)
+        const post = () => (inTelegram ? axios.post('/staff/auth/telegram', { initData: initData() }) : axios.post('/staff/auth/session'));
         try {
             let data;
             try {
@@ -49,10 +50,6 @@ export default function StaffApp() {
         tg?.expand();
         tg?.disableVerticalSwipes?.();
         tg?.onEvent?.('themeChanged', applyTheme);
-        if (!initData()) {
-            setBoot({ status: 'no-telegram' });
-            return;
-        }
         void authenticate();
     }, [authenticate]);
 
@@ -86,7 +83,6 @@ export default function StaffApp() {
 
     let content;
     if (boot.status === 'loading') content = <Loading />;
-    else if (boot.status === 'no-telegram') content = <Empty text="Bu ilova faqat Telegram ichida ochiladi. OilControl botidagi menyu tugmasini bosing." />;
     else if (boot.status === 'error') content = <Empty text="Bog'lanishda xatolik. Ilovani qayta oching." />;
     else if (boot.status === 'guest') content = <AuthScreen onDone={(s) => setBoot({ status: 'ready', session: s })} />;
     else

@@ -1,4 +1,4 @@
-import { Banknote, Building2, Car, CreditCard, Factory, Globe, KeyRound, LogOut, Pencil, Plus, Trash2, UserCircle2, Users, Wallet } from 'lucide-react';
+import { Banknote, Building2, Car, CreditCard, Factory, Globe, KeyRound, LogOut, Monitor, Pencil, Plus, Trash2, UserCircle2, Users, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { EMPLOYMENT_LABELS, formatDate, formatMoney, PAYMENT_METHOD_LABELS, ROLE_LABELS, today } from '@/lib/format';
 import type { Expense, Salary, User } from '@/types';
@@ -7,7 +7,7 @@ import { useAction, useAfterSave, useForm, usePage, usePaged, useToast } from '.
 import { send } from '../../lib/http';
 import { useNav } from '../../lib/nav';
 import { useCan, useSession } from '../../lib/session';
-import { confirmAsk } from '../../lib/telegram';
+import { confirmAsk, inTelegram } from '../../lib/telegram';
 import { Badge, Button, Empty, Field, Gate, IconButton, Info, Input, LoadMore, Row, Screen, Section, Segmented, Sheet, Stat } from '../../ui';
 import FormScreen from '../FormScreen';
 import { PAYMENT_METHODS } from '../common';
@@ -34,7 +34,7 @@ export function More() {
     const allowed = items.filter(([, , , perm]) => can(perm));
 
     const out = async () => {
-        if (await confirmAsk("Ilovadan chiqasizmi? Telegram xabarnomalari kelishda davom etadi.")) await logout();
+        if (await confirmAsk(inTelegram ? "Ilovadan chiqasizmi? Telegram xabarnomalari kelishda davom etadi." : "Akkauntdan chiqasizmi?")) await logout();
     };
 
     return (
@@ -53,6 +53,11 @@ export function More() {
                     {allowed.map(([name, label, Icon]) => (
                         <Row key={name} icon={<Icon className="size-4" />} title={label} onClick={() => nav.push(name)} />
                     ))}
+                </Section>
+            )}
+            {!inTelegram && (
+                <Section>
+                    <Row icon={<Monitor className="size-4" />} title="Saytning to'liq versiyasi" subtitle="Kompyuterdagidek ko'rinish" onClick={() => (window.location.href = '/staff/desktop')} />
                 </Section>
             )}
             <Section>

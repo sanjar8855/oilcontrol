@@ -61,7 +61,16 @@ class GlobalProductController extends Controller
             })
             ->orderBy('name')
             ->get();
-        $brands = Brand::withCount(['globalProducts as products_count'])->orderBy('name')->get();
+        // Brendlar ham xuddi shunday: faqat mahsuloti borlari (+ hozir tanlangani).
+        $brands = Brand::withCount(['globalProducts as products_count'])
+            ->where(function ($q) use ($request) {
+                $q->has('globalProducts');
+                if ($request->filled('brand_id')) {
+                    $q->orWhere('id', $request->brand_id);
+                }
+            })
+            ->orderBy('name')
+            ->get();
 
         return Inertia::render('GlobalProducts/Index', [
             'products' => $products,

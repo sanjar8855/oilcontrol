@@ -110,11 +110,12 @@ export function ClientShow({ id }: { id: number }) {
                                     <Button
                                         variant="secondary"
                                         icon={<Send className="size-4" />}
-                                        onClick={() =>
-                                            tg?.openLink
-                                                ? tg.openLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('Servis eslatmalarini olish uchun bosing')}`)
-                                                : navigator.clipboard?.writeText(link)
-                                        }
+                                        onClick={() => {
+                                            const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('Servis eslatmalarini olish uchun bosing')}`;
+                                            // Brauzer/PWA'da ham Telegram'ning ulashish oynasi ochiladi
+                                            if (tg?.openLink) tg.openLink(share);
+                                            else window.open(share, '_blank');
+                                        }}
                                     >
                                         Mijozga ulanish havolasini yuborish
                                     </Button>

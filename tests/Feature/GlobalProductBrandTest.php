@@ -160,4 +160,30 @@ class GlobalProductBrandTest extends TestCase
         $this->actingAs($admin)->get(route('global-products.create'))
             ->assertInertia(fn ($page) => $page->where('categoryNames', fn ($n) => collect($n)->contains('Bo\'sh')));
     }
+
+    public function test_products_index_lists_only_brands_with_products_plus_the_selected_one(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $used = Brand::create(['name' => 'Mobil', 'is_active' => true]);
+        Brand::create(['name' => 'Bo\'sh brend', 'is_active' => true]);
+        $selectedEmpty = Brand::create(['name' => 'Shell', 'is_active' => true]);
+        GlobalProduct::create(['name' => 'Mobil 5W-30', 'unit' => 'litr', 'brand_id' => $used->id]);
+
+        $this->actingAs($admin)->get(route('global-products.index'))
+            ->assertInertia(fn ($page) => $page
+                ->has('brands', 1)
+                ->where('brands.0.id', $used->id));
+
+        $this->actingAs($admin)->get(route('global-products.index', ['brand_id' => $selectedEmpty->id]))
+            ->assertInertia(fn ($page) => $page->has('brands', 2));
+    }
+
+    public function test_create_form_still_offers_brands_without_products(): void
+    {
+        $admin = $this->createSuperAdmin();
+        Brand::create(['name' => 'Bo\'sh brend', 'is_active' => true]);
+
+        $this->actingAs($admin)->get(route('global-products.create'))
+            ->assertInertia(fn ($page) => $page->has('brands', 1));
+    }
 }

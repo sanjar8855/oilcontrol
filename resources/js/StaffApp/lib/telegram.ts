@@ -27,7 +27,13 @@ export interface TgWebApp {
     disableVerticalSwipes?(): void;
 }
 
-export const tg: TgWebApp | undefined = (window as unknown as { Telegram?: { WebApp?: TgWebApp } }).Telegram?.WebApp;
+const webApp: TgWebApp | undefined = (window as unknown as { Telegram?: { WebApp?: TgWebApp } }).Telegram?.WebApp;
+
+/** Ilova haqiqatan Telegram ichida ochilganmi (Safari/PWA'da skript bor, lekin initData bo'sh). */
+export const inTelegram = !!webApp?.initData;
+
+/** Faqat Telegram ichida — brauzerda undefined, shuning uchun `tg?.` chaqiruvlari o'z-o'zidan o'chadi. */
+export const tg: TgWebApp | undefined = inTelegram ? webApp : undefined;
 
 export const initData = (): string => tg?.initData ?? '';
 

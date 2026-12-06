@@ -64,15 +64,15 @@ export default function GlobalCategoriesIndex({ categories, brands }: { categori
                 ) : (
                     <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                         {categories.map((category) => (
-                            <li key={category.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                            <li key={category.id} className="flex items-center justify-between gap-3 px-5 py-1.5 text-sm">
                                 <Link href={route('global-products.index', { category_id: category.id })} className="flex items-center gap-2 hover:text-amber-600">
                                     <span className="font-medium">{category.name}</span>
                                     {!category.is_active && <Badge>Nofaol</Badge>}
                                 </Link>
                                 <div className="flex items-center gap-2">
                                     <span className="text-xs text-slate-500">{category.global_products_count} ta mahsulot</span>
-                                    <button type="button" onClick={() => open(category)} className="rounded p-1.5 text-slate-400 hover:text-slate-700" title="Tahrirlash">
-                                        <Pencil className="size-4" />
+                                    <button type="button" onClick={() => open(category)} className="rounded p-1 text-slate-400 hover:text-slate-700" title="Tahrirlash">
+                                        <Pencil className="size-3.5" />
                                     </button>
                                 </div>
                             </li>

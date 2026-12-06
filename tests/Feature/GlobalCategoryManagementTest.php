@@ -42,7 +42,7 @@ class GlobalCategoryManagementTest extends TestCase
         $response->assertOk();
         $response->assertInertia(fn ($page) => $page
             ->where('brands', fn ($brands) => collect($brands)->firstWhere('id', $lukoil->id)['products_count'] === 2
-                && collect($brands)->firstWhere('id', $shell->id)['products_count'] === 0)
+                && collect($brands)->firstWhere('id', $shell->id) === null)
         );
     }
 
@@ -116,5 +116,16 @@ class GlobalCategoryManagementTest extends TestCase
         $response = $this->actingAs($director)->get(route('global-categories.index'));
 
         $response->assertForbidden();
+    }
+
+    public function test_the_index_hides_brands_without_products(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $used = Brand::create(['name' => 'Lukoil', 'is_active' => true]);
+        Brand::create(['name' => 'Bo\'sh', 'is_active' => true]);
+        GlobalProduct::create(['name' => 'Motor moyi', 'unit' => 'litr', 'is_active' => true, 'brand_id' => $used->id]);
+
+        $this->actingAs($admin)->get(route('global-categories.index'))
+            ->assertInertia(fn ($page) => $page->has('brands', 1)->where('brands.0.id', $used->id));
     }
 }
