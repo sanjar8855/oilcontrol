@@ -21,8 +21,8 @@ export type CatalogItem = {
     name: string;
     unit: string;
     sku: string | null;
+    /** Tavsiya sotuv narxi — so'mda */
     recommended_price: string | null;
-    currency?: 'UZS' | 'USD' | null;
     brand?: { name: string } | null;
     global_category?: { name: string } | null;
 };
@@ -179,7 +179,7 @@ function PickList({ filter, search }: { filter: Filter; search: string }) {
                                         key={g.id}
                                         title={g.name}
                                         subtitle={done ? "Omborda bor" : [g.brand?.name, g.global_category?.name, g.unit].filter(Boolean).join(' · ')}
-                                        right={!done && g.recommended_price ? formatMoney(g.recommended_price, g.currency === 'USD' ? 'USD' : 'UZS') : undefined}
+                                        right={!done && g.recommended_price ? formatMoney(g.recommended_price) : undefined}
                                         checked={picked.has(g.id)}
                                         disabled={done}
                                         onToggle={() => toggle(g)}
@@ -211,7 +211,7 @@ const FIELDS: [keyof Line, string][] = [
     ['stock_quantity', 'Qoldiq'],
 ];
 
-const recommended = (g: CatalogItem) => (g.recommended_price && g.currency !== 'USD' ? String(Math.round(num(g.recommended_price))) : '');
+const recommended = (g: CatalogItem) => (g.recommended_price ? String(Math.round(num(g.recommended_price))) : '');
 
 export function CatalogCopy({ items: initial }: { items: CatalogItem[] }) {
     const nav = useNav();

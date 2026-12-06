@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\DB;
  *
  * DIQQAT: uz_market.json narxlari SO'MDA va onlayn e'lonlardan olingan —
  * ular taxminiy. Qolgan fayllar narxi USD'da, yetkazib beruvchi prays-listidan.
- * Shuning uchun har bir yozuvda `currency` majburiy tekshiriladi.
+ * Bazaga hammasi SO'MDA yoziladi: USD narx GlobalProduct::USD_RATE bo'yicha o'giriladi.
  *
  * IDEMPOTENT: kalit — global_products.sku. Qayta ishga tushirsa dublikat
  * yaratmaydi, mavjud yozuvni yangilaydi. Shuning uchun narx yangilanganda
@@ -81,8 +81,11 @@ class GlobalCatalogSeeder extends Seeder
                             'oem_code' => $row['oem_code'] ?? null,
                             'fits_models' => $row['fits_models'] ?? null,
                             'source' => $row['source'] ?? null,
-                            'recommended_price' => $row['recommended_price'] ?? null,
-                            'currency' => $row['currency'] ?? 'USD',
+                            // Tizim so'mda ishlaydi — dollar narxlar so'mga o'giriladi
+                            'recommended_price' => isset($row['recommended_price']) && ($row['currency'] ?? 'USD') === 'USD'
+                                ? GlobalProduct::usdToUzs((float) $row['recommended_price'])
+                                : ($row['recommended_price'] ?? null),
+                            'currency' => 'UZS',
                             'price_updated_at' => isset($row['recommended_price']) ? $now : null,
                             'is_active' => true,
                         ]
