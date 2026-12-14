@@ -1,10 +1,11 @@
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
-import { FolderInput, ListPlus, Library, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, FolderInput, FolderTree, ListPlus, Library, Pencil, Plus, Tag, Trash2, X } from 'lucide-react';
 import CatalogBrowse from '@/Components/CatalogBrowse';
 import SearchInput from '@/Components/SearchInput';
 import { Badge, Button, Card, confirmDelete, EmptyState, LinkButton, PageHeader, Pagination, Select, Table, Td, Th, Tr } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
+import GlobalTaxonModal, { deleteTaxon, type Taxon, type TaxonKind } from '@/Components/GlobalTaxonModal';
 import { formatMoney } from '@/lib/format';
 import type { Num, Paginated } from '@/types';
 
@@ -30,10 +31,16 @@ interface Props {
     unbrandedCount: number;
     categoryOptions: { id: number; name: string }[];
     brandOptions: { id: number; name: string }[];
+    currentCategory: Taxon | null;
+    currentBrand: Taxon | null;
     [key: string]: unknown;
 }
 
-export default function GlobalProductsIndex({ products, categories, brands, filters, uncategorizedCount, unbrandedCount, categoryOptions, brandOptions }: Props) {
+export default function GlobalProductsIndex({ products, categories, brands, filters, uncategorizedCount, unbrandedCount, categoryOptions, brandOptions, currentCategory, currentBrand }: Props) {
+    const [editing, setEditing] = useState<Taxon | null>(null);
+    // Bitta kategoriya yoki bitta brend ochilgan bo'lsa — o'shaning "batafsil" sahifasi.
+    const focus: { kind: TaxonKind; item: Taxon } | null =
+        currentCategory && !filters.brand_id ? { kind: 'category', item: currentCategory } : currentBrand && !filters.category_id ? { kind: 'brand', item: currentBrand } : null;
     const [selected, setSelected] = useState<number[]>([]);
     const [field, setField] = useState<'category' | 'brand'>('category');
     const [valueId, setValueId] = useState('');
@@ -54,20 +61,53 @@ export default function GlobalProductsIndex({ products, categories, brands, filt
 
     return (
         <AppLayout title="Global mahsulotlar">
-            <PageHeader
-                title="Global katalog"
-                description="Barcha ustaxonalar uchun umumiy mahsulot namunalari (moy, filtr, suyuqliklar)"
-                actions={
-                    <>
-                        <LinkButton href={route('global-products.bulk-create')} icon={<ListPlus className="size-4" />}>
-                            Ko'plab qo'shish
-                        </LinkButton>
-                        <LinkButton href={route('global-products.create')} variant="primary" icon={<Plus className="size-4" />}>
-                            Yangi mahsulot
-                        </LinkButton>
-                    </>
-                }
-            />
+            {focus ? (
+                <PageHeader
+                    title={
+                        <span className="flex items-center gap-2">
+                            {focus.kind === 'brand' ? <Tag className="size-5 text-amber-500" /> : <FolderTree className="size-5 text-amber-500" />}
+                            {focus.item.name}
+                        </span>
+                    }
+                    description={`${focus.kind === 'brand' ? 'Global brend' : 'Global kategoriya'} · ${products.total} ta mahsulot`}
+                    actions={
+                        <>
+                            <LinkButton href={route(focus.kind === 'brand' ? 'brands.index' : 'global-categories.index')} variant="ghost" icon={<ArrowLeft className="size-4" />}>
+                                {focus.kind === 'brand' ? 'Brendlar' : 'Kategoriyalar'}
+                            </LinkButton>
+                            <LinkButton
+                                href={route('global-products.create', focus.kind === 'brand' ? { brand_id: focus.item.id } : { category_id: focus.item.id })}
+                                variant="primary"
+                                icon={<Plus className="size-4" />}
+                            >
+                                Mahsulot qo'shish
+                            </LinkButton>
+                            <Button variant="secondary" icon={<Pencil className="size-4" />} onClick={() => setEditing(focus.item)}>
+                                Tahrirlash
+                            </Button>
+                            <Button variant="ghost" icon={<Trash2 className="size-4 text-red-500" />} onClick={() => deleteTaxon(focus.kind, focus.item, products.total, confirmDelete)}>
+                                O'chirish
+                            </Button>
+                        </>
+                    }
+                />
+            ) : (
+                <PageHeader
+                    title="Global katalog"
+                    description="Barcha ustaxonalar uchun umumiy mahsulot namunalari (moy, filtr, suyuqliklar)"
+                    actions={
+                        <>
+                            <LinkButton href={route('global-products.bulk-create')} icon={<ListPlus className="size-4" />}>
+                                Ko'plab qo'shish
+                            </LinkButton>
+                            <LinkButton href={route('global-products.create')} variant="primary" icon={<Plus className="size-4" />}>
+                                Yangi mahsulot
+                            </LinkButton>
+                        </>
+                    }
+                />
+            )}
+            {focus && <GlobalTaxonModal kind={focus.kind} target={editing} onClose={() => setEditing(null)} />}
 
             <Card className="flex flex-wrap items-center gap-3 p-4">
                 <SearchInput value={filters.search} placeholder="Nomi, artikul, OEM…" />
@@ -134,7 +174,7 @@ export default function GlobalProductsIndex({ products, categories, brands, filt
                     {products.data.length === 0 ? (
                         <EmptyState icon={<Library className="size-6" />} title="Mahsulot topilmadi" />
                     ) : (
-                        <Table>
+                        <Table className="[&_td]:py-1.5! [&_th]:py-2!">
                             <thead>
                                 <tr>
                                     <Th className="w-10">
@@ -154,7 +194,9 @@ export default function GlobalProductsIndex({ products, categories, brands, filt
                                             <input type="checkbox" checked={selected.includes(product.id)} onChange={() => toggle(product.id)} className="size-4 rounded accent-amber-500" aria-label="Tanlash" />
                                         </Td>
                                         <Td>
-                                            <div className="font-semibold">{product.name}</div>
+                                            <Link href={route('global-products.edit', product.id)} className="font-semibold hover:text-amber-600 hover:underline">
+                                                {product.name}
+                                            </Link>
                                             <div className="font-mono text-[11px] text-slate-500">
                                                 {product.sku ?? '—'}
                                                 {product.oem_code && ` · OEM ${product.oem_code}`}
@@ -177,7 +219,7 @@ export default function GlobalProductsIndex({ products, categories, brands, filt
                                                 <button
                                                     type="button"
                                                     onClick={() => confirmDelete(route('global-products.destroy', product.id), `${product.name} ni katalogdan o'chirmoqchimisiz?`)}
-                                                    className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                                                    className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
                                                     title="O'chirish"
                                                 >
                                                     <Trash2 className="size-4" />

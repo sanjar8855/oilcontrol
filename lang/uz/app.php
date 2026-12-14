@@ -26,6 +26,7 @@ return [
         'branches' => 'Filiallar',
         'car_makes' => 'Avto markalari',
         'global_products' => 'Global mahsulotlar',
+        'global_brands' => 'Global brendlar',
         'global_categories' => 'Global kategoriyalar',
         'workshops' => 'Kompaniyalar',
         'profile' => 'Profil',

@@ -20,6 +20,7 @@ return [
         'branches' => 'Филиалы',
         'car_makes' => 'Марки авто',
         'global_products' => 'Глобальные товары',
+        'global_brands' => 'Глобальные бренды',
         'global_categories' => 'Общие категории',
         'workshops' => 'Компании',
         'profile' => 'Профиль',

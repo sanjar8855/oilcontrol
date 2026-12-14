@@ -87,6 +87,9 @@ export function VehicleShow({ id }: { id: number }) {
                     const last = v.service_logs?.[0];
                     return (
                         <>
+                            <Button icon={<Wrench className="size-5" />} onClick={() => nav.push('newService', { vehicleId: v.id })}>
+                                Servis qo'shish
+                            </Button>
                             <Section>
                                 <Info
                                     items={[
@@ -103,9 +106,6 @@ export function VehicleShow({ id }: { id: number }) {
                             <Section title="Mijoz">
                                 <Row title={v.client.name} subtitle={v.client.phone} onClick={() => nav.push('clientShow', { id: v.client.id })} />
                             </Section>
-                            <Button icon={<Wrench className="size-5" />} onClick={() => nav.push('newService', { vehicleId: v.id })}>
-                                Yangi servis
-                            </Button>
                             {(v.service_logs ?? []).length > 0 && (
                                 <Section title="Servis tarixi">
                                     {(v.service_logs ?? []).map((s) => (

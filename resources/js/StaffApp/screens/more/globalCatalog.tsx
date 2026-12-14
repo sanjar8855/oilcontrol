@@ -1,9 +1,9 @@
-import { AlertTriangle, BookOpen, FolderInput, FolderTree, Plus, Tag } from 'lucide-react';
-import { useState } from 'react';
+import { AlertTriangle, BookOpen, FolderInput, FolderTree, MoreHorizontal, Pencil, Plus, Tag, Trash2 } from 'lucide-react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { usePage, usePaged, useToast } from '../../lib/hooks';
 import { firstError, send } from '../../lib/http';
 import { useNav } from '../../lib/nav';
-import { haptic } from '../../lib/telegram';
+import { confirmAsk, haptic } from '../../lib/telegram';
 import { Badge, Button, CheckRow, Empty, Field, Gate, IconButton, Input, LoadMore, Row, Screen, SearchBar, Section, Segmented, Select, Sheet } from '../../ui';
 
 /*
@@ -18,10 +18,11 @@ type Kind = 'category' | 'brand';
 
 type CatalogIndex = {
     categories: (Named & { global_products_count: number; is_active: boolean })[];
-    brands: (Named & { products_count: number })[];
+    brands: (Named & { products_count: number; is_active: boolean })[];
     emptyCategories: (Named & { is_active: boolean })[];
-    emptyBrands: Named[];
+    emptyBrands: (Named & { is_active: boolean })[];
 };
+type Taxon = Named & { is_active?: boolean; count: number };
 
 type ProductsIndex = {
     products: Paged<{ id: number; name: string; sku: string | null; unit: string; is_active: boolean; global_category?: Named | null; brand?: Named | null }>;
@@ -33,30 +34,18 @@ type ProductsIndex = {
 
 const count = (n: number) => <span className="text-sm font-semibold text-slate-500">{n}</span>;
 
-/* ---------- Kategoriya va brendlar ---------- */
+/* ---------- Hub: mahsulotlar, brendlar, kategoriyalar ---------- */
 
 export function GlobalCatalog() {
     const nav = useNav();
     const state = usePage<CatalogIndex>(route('global-categories.index'));
     const stats = usePage<ProductsIndex>(route('global-products.index'));
-    const [edit, setEdit] = useState<{ kind: Kind; item?: Named } | null>(null);
-    const [menu, setMenu] = useState<{ kind: Kind; item: Named } | null>(null);
-    const [addMenu, setAddMenu] = useState(false);
-
-    const open = (kind: Kind, item: Named) => setMenu({ kind, item });
-    const reload = () => (state.reload(), stats.reload());
+    const brandsTotal = state.data ? state.data.brands.length + state.data.emptyBrands.length : undefined;
+    const catsTotal = state.data ? state.data.categories.length + state.data.emptyCategories.length : undefined;
 
     return (
-        <Screen
-            title="Global katalog"
-            subtitle="Barcha ustaxonalar uchun umumiy"
-            action={
-                <IconButton onClick={() => setAddMenu(true)} label="Qo'shish">
-                    <Plus className="size-5" />
-                </IconButton>
-            }
-        >
-            <Section>
+        <Screen title="Global katalog" subtitle="Barcha ustaxonalar uchun umumiy">
+            <Section title="Global mahsulotlar">
                 <Row icon={<BookOpen className="size-4" />} title="Barcha mahsulotlar" right={stats.data ? count(stats.data.products.total) : undefined} onClick={() => nav.push('globalProducts', { title: 'Barcha mahsulotlar' })} />
                 {(stats.data?.uncategorizedCount ?? 0) > 0 && (
                     <Row
@@ -76,78 +65,227 @@ export function GlobalCatalog() {
                     />
                 )}
             </Section>
-            <Gate state={state}>
-                {(p) => (
-                    <>
-                        <Section title="Kategoriyalar">
-                            {p.categories.map((c) => (
-                                <Row
-                                    key={c.id}
-                                    icon={<FolderTree className="size-4" />}
-                                    title={c.name}
-                                    subtitle={c.is_active ? undefined : 'Nofaol'}
-                                    right={count(c.global_products_count)}
-                                    onClick={() => open('category', c)}
-                                />
-                            ))}
-                            {p.emptyCategories.map((c) => (
-                                <Row key={c.id} icon={<FolderTree className="size-4" />} title={c.name} subtitle="Mahsulot yo'q" right={count(0)} onClick={() => open('category', c)} />
-                            ))}
-                            {p.categories.length + p.emptyCategories.length === 0 && <Empty text="Kategoriya yo'q" />}
-                        </Section>
-                        <Section title="Brendlar">
-                            {p.brands.map((b) => (
-                                <Row key={b.id} icon={<Tag className="size-4" />} title={b.name} right={count(b.products_count)} onClick={() => open('brand', b)} />
-                            ))}
-                            {p.emptyBrands.map((b) => (
-                                <Row key={b.id} icon={<Tag className="size-4" />} title={b.name} subtitle="Mahsulot yo'q" right={count(0)} onClick={() => open('brand', b)} />
-                            ))}
-                            {p.brands.length + p.emptyBrands.length === 0 && <Empty text="Brend yo'q" />}
-                        </Section>
-                    </>
-                )}
-            </Gate>
-
-            <Sheet open={addMenu} onClose={() => setAddMenu(false)} title="Qo'shish">
-                <Section>
-                    <Row icon={<FolderTree className="size-4" />} title="Yangi kategoriya" onClick={() => (setAddMenu(false), setEdit({ kind: 'category' }))} />
-                    <Row icon={<Tag className="size-4" />} title="Yangi brend" onClick={() => (setAddMenu(false), setEdit({ kind: 'brand' }))} />
-                </Section>
-            </Sheet>
-
-            {menu && (
-                <Sheet open onClose={() => setMenu(null)} title={menu.item.name}>
-                    <Section>
-                        <Row
-                            icon={<BookOpen className="size-4" />}
-                            title="Mahsulotlarni ko'rish"
-                            onClick={() => {
-                                setMenu(null);
-                                nav.push('globalProducts', { [menu.kind === 'brand' ? 'brand_id' : 'category_id']: menu.item.id, title: menu.item.name });
-                            }}
-                        />
-                        <Row icon={<FolderInput className="size-4" />} title="Nomini o'zgartirish" onClick={() => (setMenu(null), setEdit(menu))} />
-                    </Section>
-                </Sheet>
-            )}
-
-            {edit && <NameSheet kind={edit.kind} item={edit.item} onClose={() => setEdit(null)} onSaved={() => (setEdit(null), reload())} />}
+            <Section>
+                <Row icon={<Tag className="size-4" />} title="Global brendlar" right={brandsTotal !== undefined ? count(brandsTotal) : undefined} onClick={() => nav.push('globalTaxa', { kind: 'brand' })} />
+                <Row icon={<FolderTree className="size-4" />} title="Global kategoriyalar" right={catsTotal !== undefined ? count(catsTotal) : undefined} onClick={() => nav.push('globalTaxa', { kind: 'category' })} />
+            </Section>
         </Screen>
     );
 }
 
-function NameSheet({ kind, item, onClose, onSaved }: { kind: Kind; item?: Named; onClose: () => void; onSaved: () => void }) {
+/* ---------- Brendlar yoki kategoriyalar ro'yxati ---------- */
+
+const LABEL: Record<Kind, { one: string; many: string; icon: typeof Tag }> = {
+    brand: { one: 'Brend', many: 'Global brendlar', icon: Tag },
+    category: { one: 'Kategoriya', many: 'Global kategoriyalar', icon: FolderTree },
+};
+
+export function GlobalTaxa({ kind }: { kind: Kind }) {
+    const nav = useNav();
+    const state = usePage<CatalogIndex>(route('global-categories.index'));
+    const [adding, setAdding] = useState(false);
+    const [search, setSearch] = useState('');
+    const L = LABEL[kind];
+    const Icon = L.icon;
+
+    const items = (p: CatalogIndex): Taxon[] => {
+        const all: Taxon[] =
+            kind === 'brand'
+                ? [...p.brands.map((b) => ({ ...b, count: b.products_count })), ...p.emptyBrands.map((b) => ({ ...b, count: 0 }))]
+                : [...p.categories.map((c) => ({ ...c, count: c.global_products_count })), ...p.emptyCategories.map((c) => ({ ...c, count: 0 }))];
+        const q = search.trim().toLowerCase();
+        return q ? all.filter((t) => t.name.toLowerCase().includes(q)) : all;
+    };
+
+    return (
+        <Screen
+            title={L.many}
+            subtitle="Global katalog"
+            action={
+                <IconButton onClick={() => setAdding(true)} label="Qo'shish">
+                    <Plus className="size-5" />
+                </IconButton>
+            }
+        >
+            <SearchBar value={search} onChange={setSearch} placeholder="Qidirish…" />
+            <Gate state={state}>
+                {(p) => {
+                    const list = items(p);
+                    return list.length === 0 ? (
+                        <Empty text={search ? 'Topilmadi' : `${L.one} yo'q`} />
+                    ) : (
+                        <Section title={`${list.length} ta`}>
+                            {list.map((t) => (
+                                <Row
+                                    key={t.id}
+                                    icon={<Icon className="size-4" />}
+                                    title={
+                                        <>
+                                            {t.name} {t.is_active === false && <Badge tone="red">nofaol</Badge>}
+                                        </>
+                                    }
+                                    subtitle={t.count === 0 ? "Mahsulot yo'q" : undefined}
+                                    right={count(t.count)}
+                                    onClick={() => nav.push('globalTaxon', { kind, item: t })}
+                                />
+                            ))}
+                        </Section>
+                    );
+                }}
+            </Gate>
+            {adding && <TaxonSheet kind={kind} onClose={() => setAdding(false)} onSaved={() => (setAdding(false), state.reload())} />}
+        </Screen>
+    );
+}
+
+/* ---------- Brend / kategoriya batafsil: mahsulotlari + tahrirlash/o'chirish ---------- */
+
+export function GlobalTaxon({ kind, item }: { kind: Kind; item: Taxon }) {
+    const nav = useNav();
+    const toast = useToast();
+    const [current, setCurrent] = useState(item);
+    const [menu, setMenu] = useState(false);
+    const [editing, setEditing] = useState(false);
+    const [adding, setAdding] = useState(false);
+    const [refresh, setRefresh] = useState(0);
+    const L = LABEL[kind];
+
+    const remove = async () => {
+        setMenu(false);
+        if (current.count > 0) {
+            haptic('error');
+            return toast.show(`Avval ${current.count} ta mahsulotni belgilab, boshqa ${L.one.toLowerCase()}ga o'tkazing`, 'error');
+        }
+        if (!(await confirmAsk(`«${current.name}» ${L.one.toLowerCase()}ini o'chirasizmi?`))) return;
+        const res = await send('delete', kind === 'brand' ? route('brands.destroy', current.id) : route('global-categories.destroy', current.id));
+        if (!res.ok) {
+            haptic('error');
+            return toast.show(firstError(res) ?? 'Xatolik', 'error');
+        }
+        haptic('success');
+        toast.show(res.flash?.success ?? "O'chirildi");
+        nav.pop();
+    };
+
+    return (
+        <GlobalProducts
+            title={current.name}
+            subtitle={`${L.one}${current.is_active === false ? ' · nofaol' : ''}`}
+            {...(kind === 'brand' ? { brand_id: current.id } : { category_id: current.id })}
+            onCount={(n) => setCurrent((c) => (c.count === n ? c : { ...c, count: n }))}
+            refresh={refresh}
+            action={
+                <>
+                    <IconButton onClick={() => setAdding(true)} label="Mahsulot qo'shish">
+                        <Plus className="size-5" />
+                    </IconButton>
+                    <IconButton onClick={() => setMenu(true)} label="Amallar">
+                        <MoreHorizontal className="size-5" />
+                    </IconButton>
+                </>
+            }
+        >
+            <Sheet open={menu} onClose={() => setMenu(false)} title={current.name}>
+                <Section>
+                    <Row icon={<Plus className="size-4" />} title="Mahsulot qo'shish" onClick={() => (setMenu(false), setAdding(true))} />
+                    <Row icon={<Pencil className="size-4" />} title="Tahrirlash" onClick={() => (setMenu(false), setEditing(true))} />
+                    <Row icon={<Trash2 className="size-4 text-red-500" />} title={<span className="text-red-600">O'chirish</span>} onClick={remove} />
+                </Section>
+            </Sheet>
+            {adding && (
+                <NewGlobalProductSheet
+                    kind={kind}
+                    taxon={current}
+                    onClose={() => setAdding(false)}
+                    onSaved={() => {
+                        setAdding(false);
+                        setRefresh((n) => n + 1);
+                    }}
+                />
+            )}
+            {editing && (
+                <TaxonSheet
+                    kind={kind}
+                    item={current}
+                    onClose={() => setEditing(false)}
+                    onSaved={(v) => {
+                        setEditing(false);
+                        setCurrent((c) => ({ ...c, ...v }));
+                    }}
+                />
+            )}
+        </GlobalProducts>
+    );
+}
+
+/** Brend / kategoriya ichiga yangi global mahsulot (o'sha brend/kategoriya oldindan tanlangan). */
+function NewGlobalProductSheet({ kind, taxon, onClose, onSaved }: { kind: Kind; taxon: Taxon; onClose: () => void; onSaved: () => void }) {
+    const toast = useToast();
+    const [data, setData] = useState({ name: '', sku: '', barcode: '', unit: 'dona', description: '' });
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [busy, setBusy] = useState(false);
+    const set = (k: keyof typeof data) => (e: { target: { value: string } }) => setData((d) => ({ ...d, [k]: e.target.value }));
+
+    const save = async () => {
+        setBusy(true);
+        const res = await send('post', route('global-products.store'), {
+            ...data,
+            sku: data.sku.trim() || null,
+            barcode: data.barcode.trim() || null,
+            description: data.description.trim() || null,
+            is_active: true,
+            ...(kind === 'brand' ? { brand_id: taxon.id } : { category_name: taxon.name }),
+        });
+        setBusy(false);
+        if (!res.ok) {
+            haptic('error');
+            setErrors(res.errors);
+            return toast.show(firstError(res) ?? 'Xatolik', 'error');
+        }
+        haptic('success');
+        toast.show(res.flash?.success ?? "Mahsulot qo'shildi");
+        onSaved();
+    };
+
+    return (
+        <Sheet open onClose={onClose} title={`${taxon.name} — mahsulot qo'shish`}>
+            <div className="space-y-3">
+                <Field label="Nomi" error={errors.name} required>
+                    <Input value={data.name} onChange={set('name')} autoFocus />
+                </Field>
+                <Field label="O'lchov birligi" error={errors.unit} required>
+                    <Select value={data.unit} onChange={set('unit')}>
+                        {['dona', 'litr', 'kg', 'metr', 'komplekt'].map((u) => (
+                            <option key={u}>{u}</option>
+                        ))}
+                    </Select>
+                </Field>
+                <Field label="Artikul (SKU)" error={errors.sku}>
+                    <Input value={data.sku} onChange={set('sku')} />
+                </Field>
+                <Field label="Shtrix-kod" error={errors.barcode}>
+                    <Input value={data.barcode} onChange={set('barcode')} inputMode="numeric" />
+                </Field>
+                <Button onClick={save} loading={busy} disabled={!data.name.trim()}>
+                    Saqlash
+                </Button>
+            </div>
+        </Sheet>
+    );
+}
+
+function TaxonSheet({ kind, item, onClose, onSaved }: { kind: Kind; item?: Taxon; onClose: () => void; onSaved: (v: { name: string }) => void }) {
     const toast = useToast();
     const [name, setName] = useState(item?.name ?? '');
     const [error, setError] = useState<string>();
     const [busy, setBusy] = useState(false);
-    const label = kind === 'brand' ? 'Brend' : 'Kategoriya';
+    const label = LABEL[kind].one;
 
     const save = async () => {
         setBusy(true);
         const url =
             kind === 'brand' ? (item ? route('brands.update', item.id) : route('brands.store')) : item ? route('global-categories.update', item.id) : route('global-categories.store');
-        const res = await send(item ? 'put' : 'post', url, item && kind === 'category' ? { name, is_active: (item as Named & { is_active?: boolean }).is_active ?? true } : { name });
+        const res = await send(item ? 'put' : 'post', url, { name });
         setBusy(false);
         if (!res.ok) {
             haptic('error');
@@ -156,7 +294,7 @@ function NameSheet({ kind, item, onClose, onSaved }: { kind: Kind; item?: Named;
         }
         haptic('success');
         toast.show(res.flash?.success ?? 'Saqlandi');
-        onSaved();
+        onSaved({ name: name.trim() });
     };
 
     return (
@@ -175,7 +313,26 @@ function NameSheet({ kind, item, onClose, onSaved }: { kind: Kind; item?: Named;
 
 /* ---------- Mahsulotlar: belgilash va ommaviy o'tkazish ---------- */
 
-export function GlobalProducts({ category_id, brand_id, title }: { category_id?: number | 'none'; brand_id?: number | 'none'; title: string }) {
+export function GlobalProducts({
+    category_id,
+    brand_id,
+    title,
+    subtitle = 'Global katalog',
+    action,
+    onCount,
+    refresh,
+    children,
+}: {
+    category_id?: number | 'none';
+    brand_id?: number | 'none';
+    title: string;
+    subtitle?: string;
+    action?: ReactNode;
+    onCount?: (n: number) => void;
+    /** O'zgarsa — ro'yxat qayta yuklanadi (masalan, yangi mahsulot qo'shilgach). */
+    refresh?: number;
+    children?: ReactNode;
+}) {
     const toast = useToast();
     const [search, setSearch] = useState('');
     const [picked, setPicked] = useState<Set<number>>(new Set());
@@ -185,6 +342,17 @@ export function GlobalProducts({ category_id, brand_id, title }: { category_id?:
     if (brand_id !== undefined) params.brand_id = brand_id;
     if (search) params.search = search;
     const list = usePaged<ProductsIndex['products']['data'][number], ProductsIndex>(route('global-products.index'), params, (p) => p.products);
+
+    useEffect(() => {
+        if (refresh) list.state.reload();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [refresh]);
+
+    const total = list.state.data?.products.total;
+    useEffect(() => {
+        if (total !== undefined) onCount?.(total);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [total]);
 
     const allPicked = list.items.length > 0 && list.items.every((g) => picked.has(g.id));
     const toggle = (id: number) =>
@@ -202,7 +370,7 @@ export function GlobalProducts({ category_id, brand_id, title }: { category_id?:
         });
 
     return (
-        <Screen title={title} subtitle="Global katalog">
+        <Screen title={title} subtitle={subtitle} action={action}>
             <SearchBar value={search} onChange={setSearch} placeholder="Nomi yoki artikul…" />
             <Gate state={list.state}>
                 {(p) =>
@@ -255,6 +423,7 @@ export function GlobalProducts({ category_id, brand_id, title }: { category_id?:
                     }}
                 />
             )}
+            {children}
         </Screen>
     );
 }
@@ -289,7 +458,7 @@ function AssignSheet({ ids, options, onClose, onDone }: { ids: number[]; options
                         ['brand', 'Brendga'],
                     ]}
                 />
-                <Field label={kind === 'category' ? 'Kategoriya' : 'Brend'} hint="Ro'yxatda yo'q bo'lsa — avval Global katalog sahifasida qo'shing">
+                <Field label={kind === 'category' ? 'Kategoriya' : 'Brend'} hint="Ro'yxatda yo'q bo'lsa — avval Global brendlar / kategoriyalar bo'limida qo'shing">
                     <Select value={value} onChange={(e) => setValue(e.target.value)}>
                         <option value="">Tanlang…</option>
                         <option value="none">{kind === 'category' ? '✕ Kategoriyani olib tashlash' : '✕ Brendni olib tashlash'}</option>

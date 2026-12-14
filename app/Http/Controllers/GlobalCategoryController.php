@@ -36,7 +36,7 @@ class GlobalCategoryController extends Controller
             'brands' => $brands,
             // Mahsuloti yo'q kategoriya/brendlar (mini app'da nomini tahrirlash uchun)
             'emptyCategories' => GlobalCategory::doesntHave('globalProducts')->orderBy('name')->get(['id', 'name', 'is_active']),
-            'emptyBrands' => Brand::doesntHave('globalProducts')->orderBy('name')->get(['id', 'name']),
+            'emptyBrands' => Brand::doesntHave('globalProducts')->orderBy('name')->get(['id', 'name', 'is_active']),
         ]);
     }
 
@@ -67,7 +67,22 @@ class GlobalCategoryController extends Controller
 
         $globalCategory->update($validated);
 
+        return back()->with('success', 'Kategoriya yangilandi!');
+    }
+
+    /**
+     * Kategoriyani o'chirish. Mahsuloti bor bo'lsa o'chirilmaydi (avval o'tkazish kerak).
+     */
+    public function destroy(GlobalCategory $globalCategory): RedirectResponse
+    {
+        $count = $globalCategory->globalProducts()->count();
+        if ($count > 0) {
+            return back()->with('error', "Kategoriyada {$count} ta mahsulot bor. Avval ularni boshqa kategoriyaga o'tkazing.");
+        }
+
+        $globalCategory->delete();
+
         return redirect()->route('global-categories.index')
-            ->with('success', 'Kategoriya yangilandi!');
+            ->with('success', 'Kategoriya o\'chirildi!');
     }
 }

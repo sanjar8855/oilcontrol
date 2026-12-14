@@ -13,16 +13,40 @@ export interface GlobalProductData {
     barcode: string | null;
     is_active: boolean;
     brand_id: number | null;
+    viscosity?: string | null;
     global_category?: { name: string } | null;
 }
 
-export default function GlobalProductForm({ product, categoryNames, brands }: { product?: GlobalProductData; categoryNames: string[]; brands: { id: number; name: string }[] }) {
+export interface GlobalProductDefaults {
+    brand_id: number | null;
+    category_id: number | null;
+    category_name: string | null;
+    return_to: 'brand' | 'category' | null;
+}
+
+export default function GlobalProductForm({
+    product,
+    categoryNames,
+    brands,
+    viscosityOptions = [],
+    defaults,
+    cancelHref,
+}: {
+    product?: GlobalProductData;
+    categoryNames: string[];
+    brands: { id: number; name: string }[];
+    viscosityOptions?: string[];
+    defaults?: GlobalProductDefaults;
+    cancelHref?: string;
+}) {
     const form = useForm({
         name: product?.name ?? '',
-        category_name: product?.global_category?.name ?? '',
-        brand_id: product?.brand_id ?? (null as number | null),
+        category_name: product?.global_category?.name ?? defaults?.category_name ?? '',
+        brand_id: product?.brand_id ?? defaults?.brand_id ?? (null as number | null),
+        return_to: defaults?.return_to ?? null,
         sku: product?.sku ?? '',
         barcode: product?.barcode ?? '',
+        viscosity: product?.viscosity ?? '',
         unit: product?.unit ?? 'dona',
         description: product?.description ?? '',
         is_active: product?.is_active ?? true,
@@ -58,6 +82,14 @@ export default function GlobalProductForm({ product, categoryNames, brands }: { 
                     <Field label="Shtrix-kod" error={form.errors.barcode}>
                         <Input value={form.data.barcode} onChange={(e) => form.setData('barcode', e.target.value)} className="font-mono" />
                     </Field>
+                    <Field label="Yopishqoqlik (SAE)" error={form.errors.viscosity} hint="Masalan: 5W-30, 10W-40 — moylar uchun, ixtiyoriy">
+                        <Input list="global-viscosity-options" value={form.data.viscosity} onChange={(e) => form.setData('viscosity', e.target.value)} placeholder="5W-30" className="font-mono uppercase" />
+                        <datalist id="global-viscosity-options">
+                            {viscosityOptions.map((v) => (
+                                <option key={v} value={v} />
+                            ))}
+                        </datalist>
+                    </Field>
                     <Field label="Birlik" error={form.errors.unit} required>
                         <Select value={form.data.unit} onChange={(e) => form.setData('unit', e.target.value)}>
                             {[...new Set([...UNITS, form.data.unit])].map((u) => (
@@ -71,7 +103,7 @@ export default function GlobalProductForm({ product, categoryNames, brands }: { 
                     <Checkbox label="Faol (ustaxonalarga ko'rinadi)" checked={form.data.is_active} onChange={(e) => form.setData('is_active', e.target.checked)} />
                 </div>
                 <FormActions>
-                    <LinkButton href={route('global-products.index')}>Bekor qilish</LinkButton>
+                    <LinkButton href={cancelHref ?? route('global-products.index')}>Bekor qilish</LinkButton>
                     <Button type="submit" loading={form.processing}>
                         Saqlash
                     </Button>

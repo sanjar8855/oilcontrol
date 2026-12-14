@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Brand;
+use App\Models\GlobalCategory;
 use App\Models\GlobalProduct;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesTestWorkshop;
@@ -132,5 +134,81 @@ class ProductGlobalCatalogSyncTest extends TestCase
             'workshop_id' => $workshop->id,
             'global_product_id' => $globalProduct->id,
         ]);
+    }
+
+    private function productPayload(array $extra): array
+    {
+        return array_merge([
+            'unit' => 'litr',
+            'currency' => 'UZS',
+            'purchase_price_uzs' => 0,
+            'selling_price_uzs' => 100000,
+            'stock_quantity' => 0,
+            'min_stock_level' => 0,
+            'is_active' => true,
+            'track_inventory' => false,
+        ], $extra);
+    }
+
+    public function test_typed_category_and_brand_are_created_globally_and_in_workshop(): void
+    {
+        [$user, $workshop] = $this->createDirectorWithWorkshop();
+
+        $this->actingAs($user)->post(route('products.store'), $this->productPayload([
+            'name' => 'Lukoil Genesis 5W-40',
+            'category_name' => 'Motor moylari',
+            'brand_name' => 'Lukoil',
+        ]))->assertRedirect(route('products.index'));
+
+        $category = GlobalCategory::where('name', 'Motor moylari')->first();
+        $brand = Brand::where('name', 'Lukoil')->first();
+        $this->assertNotNull($category);
+        $this->assertNotNull($brand);
+
+        $product = $workshop->products()->where('name', 'Lukoil Genesis 5W-40')->first();
+        $this->assertSame('Motor moylari', $product->category->name);
+        $this->assertSame($brand->id, $product->globalProduct->brand_id);
+        $this->assertSame($category->id, $product->globalProduct->global_category_id);
+    }
+
+    public function test_picked_existing_brand_and_category_are_reused_case_insensitively(): void
+    {
+        [$user, $workshop] = $this->createDirectorWithWorkshop();
+        $brand = Brand::create(['name' => 'Shell', 'is_active' => true]);
+        $category = GlobalCategory::create(['name' => 'Motor moylari', 'is_active' => true]);
+
+        $this->actingAs($user)->post(route('products.store'), $this->productPayload([
+            'name' => 'Shell Helix HX7',
+            'category_name' => 'motor moylari',
+            'brand_name' => 'shell',
+        ]));
+
+        $this->assertSame(1, Brand::count());
+        $this->assertSame(1, GlobalCategory::count());
+        $product = $workshop->products()->where('name', 'Shell Helix HX7')->first();
+        $this->assertSame($brand->id, $product->globalProduct->brand_id);
+        $this->assertSame($category->id, $product->globalProduct->global_category_id);
+    }
+
+    public function test_existing_global_brand_is_not_overwritten(): void
+    {
+        [$user, $workshop] = $this->createDirectorWithWorkshop();
+        $mobil = Brand::create(['name' => 'Mobil', 'is_active' => true]);
+        GlobalProduct::create(['name' => 'Mobil 1', 'unit' => 'litr', 'is_active' => true, 'brand_id' => $mobil->id]);
+
+        $this->actingAs($user)->post(route('products.store'), $this->productPayload(['name' => 'Mobil 1', 'brand_name' => 'Boshqa']));
+
+        $this->assertSame($mobil->id, $workshop->products()->where('name', 'Mobil 1')->first()->globalProduct->brand_id);
+    }
+
+    public function test_create_page_offers_global_category_and_brand_names(): void
+    {
+        [$user] = $this->createDirectorWithWorkshop();
+        Brand::create(['name' => 'Castrol', 'is_active' => true]);
+        GlobalCategory::create(['name' => 'Filtrlar', 'is_active' => true]);
+
+        $this->actingAs($user)->get(route('products.create'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('brandNames', ['Castrol'])->where('globalCategoryNames', ['Filtrlar']));
     }
 }

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import SearchSelect from '@/Components/SearchSelect';
 import type { FormApi } from './lib/hooks';
 import { Field, Input, Select, Textarea, Toggle } from './ui';
 
@@ -16,6 +17,8 @@ export interface FieldDef<T> {
     show?: (data: T) => boolean;
     /** Tanlov uchun bo'sh variant matni. */
     empty?: string;
+    /** Berilsa — ro'yxatdan tanlash + "qo'lda yozish" varianti. */
+    suggestions?: string[];
 }
 
 /** Deklarativ forma maydonlari — oddiy CRUD formalari uchun. */
@@ -53,6 +56,13 @@ export function Fields<T extends Record<string, unknown>>({ form, fields }: { fo
                                         </option>
                                     ))}
                                 </Select>
+                            ) : f.suggestions ? (
+                                <SearchSelect
+                                    value={(value ?? '') as string}
+                                    options={f.suggestions}
+                                    placeholder={f.placeholder}
+                                    onChange={(v) => form.set(f.name, v as T[typeof f.name])}
+                                />
                             ) : (
                                 <Input
                                     {...common}

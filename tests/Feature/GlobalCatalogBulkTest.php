@@ -126,4 +126,97 @@ class GlobalCatalogBulkTest extends TestCase
                 ->where('products.data.0.name', 'Boshqa')
                 ->where('unbrandedCount', 1));
     }
+
+    public function test_superadmin_deletes_empty_brand_and_category_but_not_used_ones(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $brand = Brand::create(['name' => 'Mobil', 'is_active' => true]);
+        $category = GlobalCategory::create(['name' => 'Moylar', 'is_active' => true]);
+        $a = $this->product('A', $category->id, $brand->id);
+
+        $this->actingAs($admin)->delete(route('brands.destroy', $brand))->assertSessionHas('error');
+        $this->actingAs($admin)->delete(route('global-categories.destroy', $category))->assertSessionHas('error');
+        $this->assertNotNull($brand->fresh());
+        $this->assertNotNull($category->fresh());
+
+        $a->delete();
+        $this->actingAs($admin)->delete(route('brands.destroy', $brand))->assertSessionHas('success');
+        $this->actingAs($admin)->delete(route('global-categories.destroy', $category))->assertSessionHas('success');
+        $this->assertNull($brand->fresh());
+        $this->assertNull($category->fresh());
+    }
+
+    public function test_director_cannot_delete_brand_or_category(): void
+    {
+        [$director] = $this->createDirectorWithWorkshop();
+        $brand = Brand::create(['name' => 'Mobil', 'is_active' => true]);
+        $category = GlobalCategory::create(['name' => 'Moylar', 'is_active' => true]);
+
+        $this->actingAs($director)->delete(route('brands.destroy', $brand))->assertForbidden();
+        $this->actingAs($director)->delete(route('global-categories.destroy', $category))->assertForbidden();
+        $this->assertNotNull($brand->fresh());
+        $this->assertNotNull($category->fresh());
+    }
+
+    public function test_brands_page_lists_all_brands_with_counts(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $mobil = Brand::create(['name' => 'Mobil', 'is_active' => true]);
+        Brand::create(['name' => "Bo'sh", 'is_active' => true]);
+        $this->product('A', null, $mobil->id);
+
+        $this->actingAs($admin)->get(route('brands.index'))
+            ->assertInertia(fn ($page) => $page->component('Brands/Index')
+                ->has('brands', 2)
+                ->where('brands.0.name', 'Mobil')
+                ->where('brands.0.products_count', 1));
+    }
+
+    public function test_website_creates_brand_with_redirect_and_quick_add_still_returns_json(): void
+    {
+        $admin = $this->createSuperAdmin();
+
+        $this->actingAs($admin)->post(route('brands.store'), ['name' => 'Castrol'], ['X-Inertia' => 'true'])
+            ->assertRedirect()->assertSessionHas('success');
+        $this->actingAs($admin)->postJson(route('brands.store'), ['name' => ' castrol '])
+            ->assertJson(['name' => 'Castrol']);
+        $this->assertSame(1, Brand::count());
+    }
+
+    public function test_products_page_exposes_the_opened_category(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $category = GlobalCategory::create(['name' => 'Moylar', 'is_active' => true]);
+
+        $this->actingAs($admin)->get(route('global-products.index', ['category_id' => $category->id]))
+            ->assertInertia(fn ($page) => $page->where('currentCategory.name', 'Moylar')->where('currentBrand', null));
+    }
+
+    public function test_create_form_is_prefilled_from_brand_and_returns_to_brand_page(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $brand = Brand::create(['name' => 'Mobil', 'is_active' => true]);
+
+        $this->actingAs($admin)->get(route('global-products.create', ['brand_id' => $brand->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('defaults.brand_id', $brand->id)->where('defaults.return_to', 'brand'));
+
+        $this->actingAs($admin)
+            ->post(route('global-products.store'), ['name' => 'Mobil 1 5W-30', 'unit' => 'litr', 'brand_id' => $brand->id, 'is_active' => true, 'return_to' => 'brand'])
+            ->assertRedirect(route('global-products.index', ['brand_id' => $brand->id]));
+    }
+
+    public function test_create_form_is_prefilled_from_category_and_returns_to_category_page(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $category = GlobalCategory::create(['name' => 'Moy filtrlari', 'is_active' => true]);
+
+        $this->actingAs($admin)->get(route('global-products.create', ['category_id' => $category->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('defaults.category_name', 'Moy filtrlari')->where('defaults.return_to', 'category'));
+
+        $this->actingAs($admin)
+            ->post(route('global-products.store'), ['name' => 'Filtr X', 'unit' => 'dona', 'category_name' => 'Moy filtrlari', 'is_active' => true, 'return_to' => 'category'])
+            ->assertRedirect(route('global-products.index', ['category_id' => $category->id]));
+    }
 }

@@ -47,7 +47,10 @@ class GlobalProductController extends Controller
             });
         }
 
-        $products = $query->orderBy('name')->paginate(30)->withQueryString();
+        // Bitta brend/kategoriya ochilganda — hammasi bitta sahifada (pagination'siz).
+        $focused = is_numeric($request->input('brand_id')) || is_numeric($request->input('category_id'));
+        $perPage = $focused ? max(1, (clone $query)->count()) : 30;
+        $products = $query->orderBy('name')->paginate($perPage)->withQueryString();
         // Faqat mahsuloti bor kategoriyalar (+ hozir tanlangani, bo'sh bo'lsa ham).
         $categories = GlobalCategory::withCount(['globalProducts as products_count'])
             ->where(function ($q) use ($request) {
@@ -79,6 +82,9 @@ class GlobalProductController extends Controller
             // Ommaviy o'tkazish uchun — bo'sh kategoriya/brendlar ham
             'categoryOptions' => GlobalCategory::orderBy('name')->get(['id', 'name']),
             'brandOptions' => Brand::orderBy('name')->get(['id', 'name']),
+            // Bitta kategoriya/brend ochilganda — uning "batafsil" sarlavhasi (tahrirlash/o'chirish)
+            'currentCategory' => is_numeric($request->input('category_id')) ? GlobalCategory::find($request->category_id, ['id', 'name', 'is_active']) : null,
+            'currentBrand' => is_numeric($request->input('brand_id')) ? Brand::find($request->brand_id, ['id', 'name', 'is_active']) : null,
         ]);
     }
 
@@ -108,11 +114,22 @@ class GlobalProductController extends Controller
             ->with('success', "{$count} ta mahsulotning {$what}i yangilandi!");
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
+        // Brend / kategoriya batafsil sahifasidan kelinsa — forma shu bilan oldindan to'ldiriladi.
+        $brand = is_numeric($request->input('brand_id')) ? Brand::find($request->brand_id) : null;
+        $category = is_numeric($request->input('category_id')) ? GlobalCategory::find($request->category_id) : null;
+
         return Inertia::render('GlobalProducts/Create', [
             'categoryNames' => GlobalCategory::orderBy('name')->pluck('name'),
             'brands' => Brand::orderBy('name')->get(['id', 'name']),
+            'viscosityOptions' => $this->viscosityOptions(),
+            'defaults' => [
+                'brand_id' => $brand?->id,
+                'category_id' => $category?->id,
+                'category_name' => $category?->name,
+                'return_to' => $brand ? 'brand' : ($category ? 'category' : null),
+            ],
         ]);
     }
 
@@ -126,20 +143,45 @@ class GlobalProductController extends Controller
             'description' => 'nullable|string',
             'unit' => 'required|string|max:50',
             'barcode' => 'nullable|string|max:255',
+            'viscosity' => 'nullable|string|max:20',
             'is_active' => 'boolean',
         ];
     }
 
+    /** "10w-40 " → "10W-40" — importdagi qiymatlar bilan bir xil ko'rinishda saqlanadi. */
+    private function normalizeViscosity(array $validated): array
+    {
+        if (array_key_exists('viscosity', $validated)) {
+            $value = strtoupper(preg_replace('/\s+/', '', (string) $validated['viscosity']));
+            $validated['viscosity'] = $value !== '' ? $value : null;
+        }
+
+        return $validated;
+    }
+
+    private function viscosityOptions()
+    {
+        return GlobalProduct::whereNotNull('viscosity')->distinct()->orderBy('viscosity')->pluck('viscosity');
+    }
+
     public function store(Request $request): RedirectResponse
     {
-        $validated = $request->validate($this->validationRules());
+        $validated = $this->normalizeViscosity($request->validate($this->validationRules()));
 
         $validated['global_category_id'] = $this->resolveCategoryId($validated['category_name'] ?? null);
         unset($validated['category_name']);
 
-        GlobalProduct::create($validated);
+        $returnTo = $request->input('return_to');
+        $product = GlobalProduct::create($validated);
 
-        return redirect()->route('global-products.index')
+        // Brend / kategoriya sahifasidan qo'shilgan bo'lsa — o'sha sahifaga qaytamiz.
+        $params = match (true) {
+            $returnTo === 'brand' && $product->brand_id => ['brand_id' => $product->brand_id],
+            $returnTo === 'category' && $product->global_category_id => ['category_id' => $product->global_category_id],
+            default => [],
+        };
+
+        return redirect()->route('global-products.index', $params)
             ->with('success', 'Mahsulot katalogga qo\'shildi!');
     }
 
@@ -149,6 +191,7 @@ class GlobalProductController extends Controller
             'product' => $globalProduct->load(['globalCategory', 'brand', 'carModels']),
             'categoryNames' => GlobalCategory::orderBy('name')->pluck('name'),
             'brands' => Brand::orderBy('name')->get(['id', 'name']),
+            'viscosityOptions' => $this->viscosityOptions(),
             'carMakes' => CarMake::with(['carModels' => fn ($query) => $query->orderBy('name')])
                 ->orderBy('sort_order')
                 ->orderBy('name')
@@ -158,7 +201,7 @@ class GlobalProductController extends Controller
 
     public function update(Request $request, GlobalProduct $globalProduct): RedirectResponse
     {
-        $validated = $request->validate($this->validationRules());
+        $validated = $this->normalizeViscosity($request->validate($this->validationRules()));
 
         $validated['global_category_id'] = $this->resolveCategoryId($validated['category_name'] ?? null);
         unset($validated['category_name']);

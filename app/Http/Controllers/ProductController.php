@@ -57,7 +57,7 @@ class ProductController extends Controller
         if ($request->filled('stock_status')) {
             match ($request->string('stock_status')->toString()) {
                 'out' => $query->where('stock_quantity', '<=', 0),
-                'low' => $query->whereColumn('stock_quantity', '>', 0)->whereColumn('stock_quantity', '<=', 'min_stock_level'),
+                'low' => $query->where('stock_quantity', '>', 0)->whereColumn('stock_quantity', '<=', 'min_stock_level'),
                 'in_stock' => $query->whereColumn('stock_quantity', '>', 'min_stock_level'),
                 default => null,
             };
@@ -133,6 +133,7 @@ class ProductController extends Controller
         return Inertia::render('Products/Create', [
             'categories' => $categories,
             'suppliers' => $suppliers,
+            ...$this->taxonomyOptions(),
         ]);
     }
 
@@ -140,10 +141,24 @@ class ProductController extends Controller
      * Yangi mahsulot yaratish uchun validatsiya qoidalari (store va bulkStore
      * o'rtasida umumiy).
      */
+    /**
+     * Forma uchun tavsiyalar: global kategoriyalar va global brendlar
+     * (ro'yxatda yo'q bo'lsa — qo'lda yoziladi va globalga qo'shiladi).
+     */
+    private function taxonomyOptions(): array
+    {
+        return [
+            'globalCategoryNames' => GlobalCategory::where('is_active', true)->orderBy('name')->pluck('name'),
+            'brandNames' => Brand::where('is_active', true)->orderBy('name')->pluck('name'),
+        ];
+    }
+
     private function productValidationRules(): array
     {
         return [
             'category_id' => 'nullable|exists:categories,id',
+            'category_name' => 'nullable|string|max:255',
+            'brand_name' => 'nullable|string|max:255',
             'supplier_id' => 'nullable|exists:suppliers,id',
             'name' => 'required|string|max:255',
             'sku' => 'nullable|string|max:255',
@@ -194,7 +209,8 @@ class ProductController extends Controller
 
         DB::beginTransaction();
         try {
-            $productCreationService->createWithInitialStock($workshop, $user, $validated);
+            [$validated, $brandId] = $productCreationService->resolveTaxonomy($workshop, $validated);
+            $productCreationService->createWithInitialStock($workshop, $user, $validated, $brandId);
 
             DB::commit();
 
@@ -436,13 +452,14 @@ class ProductController extends Controller
         $suppliers = $workshop->suppliers()->where('is_active', true)->get(['id', 'name']);
 
         return Inertia::render('Products/Edit', [
-            'product' => $product,
+            'product' => $product->load(['category:id,name', 'globalProduct:id,brand_id', 'globalProduct.brand:id,name']),
             'categories' => $categories,
             'suppliers' => $suppliers,
+            ...$this->taxonomyOptions(),
         ]);
     }
 
-    public function update(Request $request, Product $product): RedirectResponse
+    public function update(Request $request, Product $product, ProductCreationService $productCreationService): RedirectResponse
     {
         $user = $request->user();
 
@@ -458,6 +475,8 @@ class ProductController extends Controller
 
         $validated = $request->validate([
             'category_id' => 'nullable|exists:categories,id',
+            'category_name' => 'nullable|string|max:255',
+            'brand_name' => 'nullable|string|max:255',
             'supplier_id' => 'nullable|exists:suppliers,id',
             'name' => 'required|string|max:255',
             'sku' => 'nullable|string|max:255',
@@ -485,7 +504,9 @@ class ProductController extends Controller
             return back()->withErrors(['supplier_id' => 'Ta\'minotchi topilmadi']);
         }
 
+        [$validated, $brandId] = $productCreationService->resolveTaxonomy($product->workshop, $validated);
         $product->update($validated);
+        $productCreationService->syncGlobalTaxonomy($product->refresh(), $brandId);
 
         return redirect()->route('products.show', $product)
             ->with('success', 'Mahsulot ma\'lumotlari yangilandi!');

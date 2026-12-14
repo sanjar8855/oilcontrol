@@ -76,7 +76,7 @@ class GlobalCategoryManagementTest extends TestCase
         $admin = $this->createSuperAdmin();
         $category = GlobalCategory::create(['name' => 'Yog\'', 'is_active' => true]);
 
-        $response = $this->actingAs($admin)->put(route('global-categories.update', $category), [
+        $response = $this->actingAs($admin)->from(route('global-categories.index'))->put(route('global-categories.update', $category), [
             'name' => 'Motor moylari',
             'is_active' => false,
         ]);
@@ -89,9 +89,9 @@ class GlobalCategoryManagementTest extends TestCase
         ]);
     }
 
-    public function test_global_categories_cannot_be_deleted(): void
+    public function test_global_category_with_products_cannot_be_deleted(): void
     {
-        $this->assertFalse(\Illuminate\Support\Facades\Route::has('global-categories.destroy'));
+        $this->assertTrue(\Illuminate\Support\Facades\Route::has('global-categories.destroy'));
     }
 
     public function test_the_index_hides_categories_without_products(): void

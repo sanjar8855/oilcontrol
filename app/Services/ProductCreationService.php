@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\Brand;
+use App\Models\Category;
+use App\Models\GlobalCategory;
 use App\Models\GlobalProduct;
 use App\Models\InventoryTransaction;
 use App\Models\Product;
@@ -23,7 +26,55 @@ class ProductCreationService
     {
     }
 
-    public function createWithInitialStock(Workshop $workshop, User $user, array $validated): Product
+    /**
+     * Formadan qo'lda kiritilgan (yoki ro'yxatdan tanlangan) kategoriya va brend
+     * nomlarini hal qiladi: kategoriya ham global katalogda, ham ustaxonada
+     * (bo'lmasa) yaratiladi va category_id ga aylanadi; brend global
+     * brendlar ro'yxatiga qo'shiladi. Natija: [validated, brandId].
+     *
+     * @return array{0: array, 1: int|null}
+     */
+    public function resolveTaxonomy(Workshop $workshop, array $validated): array
+    {
+        if (array_key_exists('category_name', $validated)) {
+            $name = trim((string) $validated['category_name']);
+            // Avval global — keyin ustaxonada ham o'sha (kanonik) nom bilan.
+            $validated['category_id'] = $name === '' ? null : $this->workshopCategory($workshop, $this->globalCategory($name)->name)->id;
+        }
+
+        $brandName = trim((string) ($validated['brand_name'] ?? ''));
+        $brandId = $brandName === '' ? null : $this->brand($brandName)->id;
+
+        unset($validated['category_name'], $validated['brand_name']);
+
+        return [$validated, $brandId];
+    }
+
+    /**
+     * Mahsulot bog'langan global mahsulotda kategoriya/brend bo'sh bo'lsa —
+     * ustaxona kiritganini o'tkazib qo'yadi (mavjudini hech qachon almashtirmaydi).
+     */
+    public function syncGlobalTaxonomy(Product $product, ?int $brandId): void
+    {
+        $global = $product->globalProduct;
+        if (!$global) {
+            return;
+        }
+
+        $fill = [];
+        if ($brandId && !$global->brand_id) {
+            $fill['brand_id'] = $brandId;
+        }
+        $categoryName = $product->category?->name;
+        if ($categoryName && !$global->global_category_id) {
+            $fill['global_category_id'] = $this->globalCategory($categoryName)->id;
+        }
+        if ($fill) {
+            $global->update($fill);
+        }
+    }
+
+    public function createWithInitialStock(Workshop $workshop, User $user, array $validated, ?int $brandId = null): Product
     {
         $initialStock = $validated['stock_quantity'] ?? 0;
         $validated['stock_quantity'] = 0;
@@ -33,6 +84,7 @@ class ProductCreationService
         if (is_null($product->global_product_id)) {
             $this->linkToGlobalCatalog($product, $workshop);
         }
+        $this->syncGlobalTaxonomy($product->refresh(), $brandId);
 
         if ($initialStock > 0 && $product->track_inventory) {
             $stockService = new StockMovementService();
@@ -184,5 +236,26 @@ class ProductCreationService
         }
 
         $product->update(['global_product_id' => $globalProduct->id]);
+    }
+
+    private function workshopCategory(Workshop $workshop, string $name): Category
+    {
+        return $workshop->categories()
+            ->where(fn ($q) => $q->where('type', 'product')->orWhereNull('type'))
+            ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name)])
+            ->first()
+            ?? $workshop->categories()->create(['name' => $name, 'slug' => Str::slug($name), 'type' => 'product', 'is_active' => true]);
+    }
+
+    private function globalCategory(string $name): GlobalCategory
+    {
+        return GlobalCategory::whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name)])->first()
+            ?? GlobalCategory::create(['name' => $name, 'is_active' => true]);
+    }
+
+    private function brand(string $name): Brand
+    {
+        return Brand::whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name)])->first()
+            ?? Brand::create(['name' => $name, 'is_active' => true]);
     }
 }

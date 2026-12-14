@@ -106,7 +106,7 @@ class CategoryController extends Controller
         if ($request->filled('stock_status')) {
             match ($request->string('stock_status')->toString()) {
                 'out' => $query->where('stock_quantity', '<=', 0),
-                'low' => $query->whereColumn('stock_quantity', '>', 0)->whereColumn('stock_quantity', '<=', 'min_stock_level'),
+                'low' => $query->where('stock_quantity', '>', 0)->whereColumn('stock_quantity', '<=', 'min_stock_level'),
                 'in_stock' => $query->whereColumn('stock_quantity', '>', 'min_stock_level'),
                 default => null,
             };

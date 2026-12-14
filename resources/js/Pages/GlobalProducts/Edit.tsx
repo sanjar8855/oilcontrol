@@ -18,13 +18,14 @@ interface Props {
     product: GlobalProductData & { car_models: CarModel[] };
     categoryNames: string[];
     brands: { id: number; name: string }[];
+    viscosityOptions: string[];
     carMakes: { id: number; name: string; car_models: CarModel[] }[];
     [key: string]: unknown;
 }
 
 const opts = { preserveScroll: true, preserveState: true };
 
-export default function GlobalProductsEdit({ product, categoryNames, brands, carMakes }: Props) {
+export default function GlobalProductsEdit({ product, categoryNames, brands, viscosityOptions, carMakes }: Props) {
     const [link, setLink] = useState({ car_model_id: '', quantity: '1' });
     const linked = new Set(product.car_models.map((m) => m.id));
     const makeName = (makeId: number) => carMakes.find((m) => m.id === makeId)?.name ?? '';
@@ -45,7 +46,7 @@ export default function GlobalProductsEdit({ product, categoryNames, brands, car
             <PageHeader title={product.name} description="Global katalog mahsuloti" back={route('global-products.index')} />
             <div className="grid gap-6 lg:grid-cols-5">
                 <div className="lg:col-span-3">
-                    <GlobalProductForm product={product} categoryNames={categoryNames} brands={brands} />
+                    <GlobalProductForm product={product} categoryNames={categoryNames} brands={brands} viscosityOptions={viscosityOptions} />
                 </div>
                 <Card className="h-fit lg:col-span-2">
                     <CardHeader title="Mos avtomobil modellari" description="Ustaxona kassasida shu modellar uchun tavsiya qilinadi" />

@@ -1,3 +1,5 @@
+import BrandTile from '@/Components/BrandTile';
+
 /** Global katalogni brend yoki kategoriya bo'yicha ko'rib chiqish (qidiruvsiz holat). */
 export default function CatalogBrowse({
     brands,
@@ -21,15 +23,7 @@ export default function CatalogBrowse({
                     <h3 className="mb-2 text-sm font-bold text-slate-700 dark:text-slate-300">Brend bo'yicha</h3>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                         {brands.map((brand) => (
-                            <button
-                                key={brand.id}
-                                type="button"
-                                onClick={() => onSelectBrand(brand.id)}
-                                className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-4 text-center transition hover:border-amber-500 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
-                            >
-                                <span className="text-sm font-bold text-slate-900 dark:text-white">{brand.name}</span>
-                                <span className="mt-1 text-xs text-slate-500">{brand.products_count} ta mahsulot</span>
-                            </button>
+                            <BrandTile key={brand.id} name={brand.name} count={brand.products_count} onClick={() => onSelectBrand(brand.id)} />
                         ))}
                     </div>
                 </div>

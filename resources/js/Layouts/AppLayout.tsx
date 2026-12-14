@@ -9,6 +9,7 @@ import {
     ClipboardCheck,
     Factory,
     FolderTree,
+    Tag,
     GitCompareArrows,
     Globe2,
     LayoutDashboard,
@@ -106,6 +107,7 @@ function useNavigation(): NavGroup[] {
             items: [
                 { label: t('nav.workshops'), route: 'workshops.index', active: 'workshops.*', icon: Globe2, permission: 'workshops.manage' },
                 { label: t('nav.global_products'), route: 'global-products.index', active: 'global-products.*', icon: Library, permission: 'global-products.manage' },
+                { label: t('nav.global_brands'), route: 'brands.index', active: 'brands.*', icon: Tag, permission: 'global-products.manage' },
                 { label: t('nav.global_categories'), route: 'global-categories.index', active: 'global-categories.*', icon: FolderTree, permission: 'global-products.manage' },
             ],
         },

@@ -170,7 +170,13 @@ export function ProductShow({ id }: { id: number }) {
     );
 }
 
-type FormProps = { product?: Product; categories: Pick<Category, 'id' | 'name' | 'type'>[]; suppliers: Pick<Supplier, 'id' | 'name'>[] };
+type FormProps = {
+    product?: Product & { category?: { name: string } | null; global_product?: { brand?: { name: string } | null } | null };
+    categories: Pick<Category, 'id' | 'name' | 'type'>[];
+    suppliers: Pick<Supplier, 'id' | 'name'>[];
+    globalCategoryNames?: string[];
+    brandNames?: string[];
+};
 
 export function ProductForm({ id }: { id?: number }) {
     return (
@@ -181,7 +187,8 @@ export function ProductForm({ id }: { id?: number }) {
             url={id ? route('products.update', id) : route('products.store')}
             initial={({ product: p }) => ({
                 name: str(p?.name),
-                category_id: str(p?.category_id),
+                category_name: str(p?.category?.name),
+                brand_name: str(p?.global_product?.brand?.name),
                 supplier_id: str(p?.supplier_id),
                 unit: p?.unit ?? 'dona',
                 currency: p?.currency ?? 'UZS',
@@ -204,7 +211,13 @@ export function ProductForm({ id }: { id?: number }) {
                 const unit = String(d.unit);
                 return [
                     { name: 'name', label: 'Nomi', required: true },
-                    { name: 'category_id', label: 'Kategoriya', type: 'select', empty: '—', options: p.categories.filter((c) => !c.type || c.type === 'product').map((c) => [c.id, c.name]) },
+                    {
+                        name: 'category_name',
+                        label: 'Kategoriya',
+                        hint: "Yangi yozilgani global katalogga ham qo'shiladi",
+                        suggestions: [...new Set([...(p.globalCategoryNames ?? []), ...p.categories.filter((c) => !c.type || c.type === 'product').map((c) => c.name)])].sort((a, b) => a.localeCompare(b)),
+                    },
+                    { name: 'brand_name', label: 'Brend', hint: "Yangi yozilgani global brendlarga ham qo'shiladi", suggestions: p.brandNames ?? [] },
                     { name: 'supplier_id', label: "Ta'minotchi", type: 'select', empty: '—', options: p.suppliers.map((s) => [s.id, s.name]) },
                     { name: 'unit', label: "O'lchov birligi", type: 'select', options: UNITS.some(([u]) => u === unit) ? UNITS : [[unit, unit], ...UNITS] },
                     { name: 'currency', label: 'Valyuta', type: 'select', options: [['UZS', "So'm"], ['USD', 'Dollar']] },
@@ -233,7 +246,8 @@ export function ProductForm({ id }: { id?: number }) {
                 const round = (v: number) => Math.round(v * 100) / 100;
                 const out: Record<string, unknown> = {
                     ...d,
-                    category_id: d.category_id || null,
+                    category_name: String(d.category_name ?? '').trim() || null,
+                    brand_name: String(d.brand_name ?? '').trim() || null,
                     supplier_id: d.supplier_id || null,
                     consignment_percentage: d.is_consignment ? num(d.consignment_percentage as string) : null,
                     exchange_rate: usd ? rate : null,

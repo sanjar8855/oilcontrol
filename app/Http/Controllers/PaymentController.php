@@ -26,7 +26,9 @@ class PaymentController extends Controller
             $query->where('branch_id', $user->branch_id);
         }
 
-        $payments = $query->with(['serviceLog.vehicle.client', 'user'])
+        // clone: latest() $query'ni o'zgartiradi — aks holda pastdagi GROUP BY so'roviga
+        // ORDER BY payment_date o'tib, MySQL (only_full_group_by) xato beradi.
+        $payments = (clone $query)->with(['serviceLog.vehicle.client', 'user'])
             ->latest('payment_date')
             ->latest('id')
             ->paginate(20)

@@ -1,4 +1,5 @@
 import { useForm } from '@inertiajs/react';
+import SearchSelect from '@/Components/SearchSelect';
 import type { FormEvent } from 'react';
 import { Alert, Button, Card, CardHeader, Checkbox, cx, Field, FormActions, Input, LinkButton, Select, Textarea } from '@/Components/ui';
 import { formatMoney, num } from '@/lib/format';
@@ -16,15 +17,23 @@ export default function ProductForm({
     product,
     categories,
     suppliers,
+    globalCategoryNames = [],
+    brandNames = [],
 }: {
-    product?: Product;
+    product?: Product & { global_product?: { brand?: { name: string } | null } | null };
     categories: Pick<Category, 'id' | 'name' | 'type'>[];
     suppliers: Pick<Supplier, 'id' | 'name'>[];
+    globalCategoryNames?: string[];
+    brandNames?: string[];
 }) {
     const isEdit = !!product;
+    const productCategories = categories.filter((c) => !c.type || c.type === 'product');
+    // Ro'yxat: global kategoriyalar + ustaxonaning o'z kategoriyalari. Yo'q bo'lsa — qo'lda yoziladi va globalga qo'shiladi.
+    const categorySuggestions = [...new Set([...globalCategoryNames, ...productCategories.map((c) => c.name)])].sort((a, b) => a.localeCompare(b));
     const form = useForm({
         name: product?.name ?? '',
-        category_id: product?.category_id ? String(product.category_id) : '',
+        category_name: product?.category_id ? (productCategories.find((c) => c.id === product.category_id)?.name ?? product.category?.name ?? '') : '',
+        brand_name: product?.global_product?.brand?.name ?? '',
         supplier_id: product?.supplier_id ? String(product.supplier_id) : '',
         sku: product?.sku ?? '',
         barcode: product?.barcode ?? '',
@@ -49,14 +58,14 @@ export default function ProductForm({
     const purchaseUzs = d.currency === 'USD' ? num(d.purchase_price_usd) * rate : num(d.purchase_price_uzs);
     const sellingUzs = d.currency === 'USD' ? num(d.selling_price_usd) * rate : num(d.selling_price_uzs);
     const margin = sellingUzs > 0 ? ((sellingUzs - purchaseUzs) / sellingUzs) * 100 : 0;
-    const productCategories = categories.filter((c) => !c.type || c.type === 'product');
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
         form.transform((data) => {
             const payload: Record<string, unknown> = {
                 ...data,
-                category_id: data.category_id || null,
+                category_name: data.category_name.trim() || null,
+                brand_name: data.brand_name.trim() || null,
                 supplier_id: data.supplier_id || null,
                 consignment_percentage: data.is_consignment ? num(data.consignment_percentage) : null,
                 exchange_rate: data.currency === 'USD' ? rate : null,
@@ -89,15 +98,11 @@ export default function ProductForm({
                     <Field label="Nomi" error={form.errors.name} required className="sm:col-span-2">
                         <Input value={d.name} onChange={(e) => form.setData('name', e.target.value)} placeholder="Shell Helix HX7 10W-40 (quyma)" required autoFocus />
                     </Field>
-                    <Field label="Kategoriya" error={form.errors.category_id}>
-                        <Select value={d.category_id} onChange={(e) => form.setData('category_id', e.target.value)}>
-                            <option value="">Tanlanmagan</option>
-                            {productCategories.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                    {c.name}
-                                </option>
-                            ))}
-                        </Select>
+                    <Field label="Kategoriya" error={form.errors.category_name} hint="Yangi yozilgani global katalogga ham qo'shiladi">
+                        <SearchSelect value={d.category_name} onChange={(v) => form.setData('category_name', v)} options={categorySuggestions} placeholder="Tanlanmagan" />
+                    </Field>
+                    <Field label="Brend" error={form.errors.brand_name} hint="Yangi yozilgani global brendlarga ham qo'shiladi">
+                        <SearchSelect value={d.brand_name} onChange={(v) => form.setData('brand_name', v)} options={brandNames} placeholder="Tanlanmagan" />
                     </Field>
                     <Field label="Ta'minotchi" error={form.errors.supplier_id}>
                         <Select value={d.supplier_id} onChange={(e) => form.setData('supplier_id', e.target.value)}>

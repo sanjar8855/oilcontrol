@@ -1,4 +1,4 @@
-import { Car, Plus, Wrench } from 'lucide-react';
+import { Car, Plus, UserPlus, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import { formatDate, formatKm, formatMoney, num } from '@/lib/format';
 import type { ServiceLog, Vehicle } from '@/types';
@@ -43,7 +43,14 @@ export default function ServiceHome() {
             <SearchBar value={query} onChange={search} placeholder="Davlat raqami yoki telefon…" />
             {found && (
                 <Section title="Topilgan mashinalar">
-                    {found.length === 0 && <Row title="Hech narsa topilmadi" />}
+                    {found.length === 0 && (
+                        <div className="space-y-3 p-4">
+                            <p className="text-sm text-slate-500">«{query.trim()}» bo'yicha hech narsa topilmadi</p>
+                            <Button icon={<UserPlus className="size-5" />} onClick={() => nav.push('quickClient', { prefill: query.trim() })}>
+                                Yangi mijoz qo'shish
+                            </Button>
+                        </div>
+                    )}
                     {found.map((v) => (
                         <Row
                             key={v.id}

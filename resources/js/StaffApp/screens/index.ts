@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import { ClientForm, ClientShow, Clients } from './more/clients';
 import { BranchForm, Branches, CarMakes, ExpenseForm, Expenses, More, Profile, Salaries, SalaryCreate, SalaryShow, UserForm, UserShow, UsersList } from './more/more';
-import { GlobalCatalog, GlobalProducts } from './more/globalCatalog';
+import { GlobalCatalog, GlobalProducts, GlobalTaxa, GlobalTaxon } from './more/globalCatalog';
 import { PaymentShow, Payments } from './more/payments';
 import { VehicleForm, VehicleShow, Vehicles } from './more/vehicles';
 import { Catalog, CatalogBrand, CatalogCopy, CatalogPick } from './products/catalog';
@@ -74,4 +74,6 @@ export const SCREENS: Record<string, ComponentType<any>> = {
     carMakes: CarMakes,
     globalCatalog: GlobalCatalog,
     globalProducts: GlobalProducts,
+    globalTaxa: GlobalTaxa,
+    globalTaxon: GlobalTaxon,
 };
