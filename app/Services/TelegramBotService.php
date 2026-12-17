@@ -521,7 +521,9 @@ class TelegramBotService
 
             $message .= $this->cashbackLines($data, true);
 
-            $message .= "\n📅 Следующий сервис: <b>{$data['next_service_km']} км</b>";
+            if (!empty($data['next_service_km'])) {
+                $message .= "\n📅 Следующий сервис: <b>{$data['next_service_km']} км</b>";
+            }
         } else {
             $message = "🧾 <b>Kvitansiya</b>\n\n";
             $message .= "Hurmatli <b>{$data['client_name']}</b>!\n\n";
@@ -536,7 +538,9 @@ class TelegramBotService
 
             $message .= $this->cashbackLines($data, false);
 
-            $message .= "\n📅 Keyingi servis: <b>{$data['next_service_km']} km</b>";
+            if (!empty($data['next_service_km'])) {
+                $message .= "\n📅 Keyingi servis: <b>{$data['next_service_km']} km</b>";
+            }
         }
 
         return $this->sendMessage($chatId, $message, $this->miniAppKeyboard($isRu ? '🧾 Смотреть квитанции' : '🧾 Kvitansiyalarni ko\'rish'));

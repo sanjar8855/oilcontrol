@@ -33,10 +33,11 @@ class Vehicle extends Model
         return $this->hasMany(ServiceLog::class);
     }
 
-    // Helper method - Oxirgi servis yozuvi
+    // Helper method - Oxirgi servis yozuvi. "Faqat savdo" (next_service_km = 0, masalan
+    // dolivka) servis hisoblanmaydi: probeg va keyingi servis oxirgi haqiqiy servisdan olinadi.
     public function latestService()
     {
-        return $this->hasOne(ServiceLog::class)->latestOfMany('service_date');
+        return $this->hasOne(ServiceLog::class)->ofMany(['service_date' => 'max', 'id' => 'max'], fn ($q) => $q->where('next_service_km', '>', 0));
     }
 
     /** Davlat raqami har doim katta harflarda va probelsiz saqlanadi. */

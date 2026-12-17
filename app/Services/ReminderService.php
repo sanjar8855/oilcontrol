@@ -34,7 +34,9 @@ class ReminderService
             ->where('status', 'pending')
             ->delete();
 
+        // "Faqat savdo" (next_service_km = 0) eslatmalarga ta'sir qilmaydi
         $latestServiceLog = ServiceLog::where('vehicle_id', $vehicleId)
+            ->where('next_service_km', '>', 0)
             ->orderByDesc('service_date')
             ->orderByDesc('id')
             ->first();
@@ -207,6 +209,11 @@ class ReminderService
             $vehicleLogs = $vehicleLogs->values();
 
             foreach ($vehicleLogs as $i => $log) {
+                // "Faqat savdo" uchun keyingi servis muddati yo'q
+                if ((int) $log->next_service_km <= 0) {
+                    continue;
+                }
+
                 $dueDate = $this->estimateDueDate($log);
 
                 // Hali muddati kelmagan yoki tanlangan davrdan tashqarida bo'lsa — o'tkazib yuboriladi

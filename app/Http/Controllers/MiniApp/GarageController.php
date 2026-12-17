@@ -118,7 +118,7 @@ class GarageController extends Controller
                 'service_date' => $log->service_date?->toDateString(),
                 'service_type' => $log->service_type,
                 'odometer_reading' => $log->odometer_reading,
-                'next_service_km' => $log->odometer_reading + $log->next_service_km,
+                'next_service_km' => $log->next_service_km > 0 ? $log->odometer_reading + $log->next_service_km : null,
                 'total_amount' => (float) $log->total_amount,
                 'paid_amount' => (float) $log->paid_amount,
                 'remaining_amount' => (float) $log->remaining_amount,

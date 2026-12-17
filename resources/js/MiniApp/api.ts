@@ -44,7 +44,8 @@ export interface VehicleHistory {
         service_date: string | null;
         service_type: string;
         odometer_reading: number;
-        next_service_km: number;
+        /** null — "faqat savdo" (dolivka), keyingi servis belgilanmagan */
+        next_service_km: number | null;
         total_amount: number;
         paid_amount: number;
         remaining_amount: number;

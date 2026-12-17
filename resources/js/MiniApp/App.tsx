@@ -229,7 +229,7 @@ function VehicleDetail({ vehicleId, onBack }: { vehicleId: number; onBack: () =>
                                     </div>
                                     <div>
                                         <div className="text-xs text-slate-400">Keyingi servis</div>
-                                        <div className="font-mono font-bold text-amber-600">{formatKm(log.next_service_km)}</div>
+                                        <div className="font-mono font-bold text-amber-600">{log.next_service_km !== null ? formatKm(log.next_service_km) : '—'}</div>
                                     </div>
                                 </div>
                                 <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2 text-sm dark:border-slate-800">

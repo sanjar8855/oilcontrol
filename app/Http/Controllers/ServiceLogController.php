@@ -75,6 +75,7 @@ class ServiceLogController extends Controller
                     'branch_id' => $vehicle->client->branch_id,
                     'cashback_balance' => (float) $vehicle->client->cashback_balance,
                     'cashback_percent' => (float) $workshop->cashback_percent,
+                    'last_odometer_reading' => $vehicle->latestService?->odometer_reading,
                     'suggested_odometer_reading' => $vehicle->latestService
                         ? $vehicle->latestService->odometer_reading + $vehicle->latestService->next_service_km
                         : null,
@@ -129,7 +130,8 @@ class ServiceLogController extends Controller
             'vehicle_id' => 'required|exists:vehicles,id',
             'service_date' => 'required|date',
             'odometer_reading' => 'required|integer|min:0',
-            'next_service_km' => 'required|integer|min:1000|max:50000',
+            // 0 — "faqat savdo" (dolivka va h.k.): probeg va eslatmalarga ta'sir qilmaydi
+            'next_service_km' => ['required', 'integer', 'max:50000', fn ($a, $v, $fail) => ($v == 0 || $v >= 1000) || $fail("Keyingi servisgacha 0 yoki 1 000 – 50 000 km bo'lsin.")],
             'avg_monthly_km' => 'nullable|integer|min:0',
             'service_type' => 'required|string|max:255',
             'cost' => 'nullable|numeric|min:0',
@@ -317,7 +319,7 @@ class ServiceLogController extends Controller
                     'remaining_amount' => (float) $serviceLog->remaining_amount,
                     'cashback_earned' => $cashbackService->earnedForServiceLog($serviceLog),
                     'cashback_balance' => (float) $vehicle->client->fresh()->cashback_balance,
-                    'next_service_km' => number_format($serviceLog->odometer_reading + $serviceLog->next_service_km),
+                    'next_service_km' => $serviceLog->next_service_km > 0 ? number_format($serviceLog->odometer_reading + $serviceLog->next_service_km) : null,
                     'locale' => $vehicle->client->locale ?? 'uz',
                 ]);
             }
@@ -423,7 +425,8 @@ class ServiceLogController extends Controller
             'vehicle_id' => 'required|exists:vehicles,id',
             'service_date' => 'required|date',
             'odometer_reading' => 'required|integer|min:0',
-            'next_service_km' => 'required|integer|min:1000|max:50000',
+            // 0 — "faqat savdo" (dolivka va h.k.): probeg va eslatmalarga ta'sir qilmaydi
+            'next_service_km' => ['required', 'integer', 'max:50000', fn ($a, $v, $fail) => ($v == 0 || $v >= 1000) || $fail("Keyingi servisgacha 0 yoki 1 000 – 50 000 km bo'lsin.")],
             'avg_monthly_km' => 'nullable|integer|min:0',
             'service_type' => 'required|string|max:255',
             'cost' => 'nullable|numeric|min:0',

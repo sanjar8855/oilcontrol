@@ -28,6 +28,8 @@ export interface PosVehicle {
     label: string;
     avg_monthly_km: number | null;
     suggested_odometer_reading: number | null;
+    /** Oxirgi haqiqiy servisdagi probeg — "faqat savdo"da shu yuboriladi */
+    last_odometer_reading?: number | null;
     branch_id: number | null;
     /** Mijozning yig'ilgan cashback balansi */
     cashback_balance?: Num;
@@ -58,6 +60,7 @@ interface Line {
 }
 
 const INTERVALS = [5000, 6000, 7000, 8000, 10000];
+const INTERVAL_ERROR = "Keyingi servisgacha 0 (faqat savdo) yoki 1 000 – 50 000 km bo'lsin";
 const PAY_FIELDS = [
     ['cash_amount', 'Naqd'],
     ['card_amount', 'Karta'],
@@ -140,6 +143,10 @@ export default function PosForm({
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [d.vehicle_id]);
+
+    // 0 km — "faqat savdo" (masalan dolivka): probeg va eslatmalarga ta'sir qilmaydi
+    const saleOnly = d.next_service_km === 0;
+    const intervalOk = saleOnly || (d.next_service_km >= 1000 && d.next_service_km <= 50000);
 
     const productsSubtotal = lines.reduce((s, l) => s + l.quantity * l.unitPrice, 0);
     // Chegirma = kompaniyaning cashback foizi, darhol ayiriladi (o'rniga cashback yig'ilmaydi)
@@ -260,8 +267,8 @@ export default function PosForm({
     const goItems = () => {
         setLocalError(null);
         if (!d.vehicle_id) return setLocalError('Mashinani tanlang');
-        if (!d.odometer_reading) return setLocalError('Probegni kiriting');
-        if (d.next_service_km < 1000 || d.next_service_km > 50000) return setLocalError("Keyingi servisgacha 1 000 – 50 000 km oralig'ida bo'lsin");
+        if (!saleOnly && !d.odometer_reading) return setLocalError('Probegni kiriting');
+        if (!intervalOk) return setLocalError(INTERVAL_ERROR);
         setStep('items');
     };
 
@@ -271,19 +278,20 @@ export default function PosForm({
         if (cashbackUsed > cashbackBalance + 0.009) return setLocalError(`Cashback balansi: ${formatMoney(cashbackBalance)}`);
         if (lines.some((l) => l.quantity <= 0)) return setLocalError("Miqdori 0 bo'lgan qatorlarni o'chiring");
         if (overpaid) return setLocalError("To'langan summa jami summadan oshib ketdi");
-        if (d.next_service_km < 1000 || d.next_service_km > 50000) {
+        if (!intervalOk) {
             setStep('car');
-            return setLocalError('Keyingi servisgacha 1 000 – 50 000 km oralig\'ida bo\'lsin');
+            return setLocalError(INTERVAL_ERROR);
         }
 
         const dailyKm = Math.max(num(d.avg_daily_km), 1);
         const res = await form.submit('post', route('service-logs.store'), {
             vehicle_id: d.vehicle_id,
             service_date: d.service_date,
-            odometer_reading: num(d.odometer_reading),
+            // "Faqat savdo": probegga tegilmaydi — oxirgi servisdagi probeg qayta yoziladi
+            odometer_reading: saleOnly ? (vehicle?.last_odometer_reading ?? 0) : num(d.odometer_reading),
             next_service_km: d.next_service_km,
             avg_monthly_km: Math.round(dailyKm * 30),
-            service_type: 'Servis',
+            service_type: saleOnly ? 'Savdo' : 'Servis',
             discount_amount: discount,
             earns_cashback: !d.discount_on,
             cashback_amount: cashbackUsed,
@@ -324,11 +332,16 @@ export default function PosForm({
                     </Section>
 
                     <div className="space-y-4 rounded-2xl bg-white p-4 shadow-xs ring-1 ring-slate-200/60 dark:bg-slate-900 dark:ring-slate-800">
-                        <Field label="Hozirgi probeg (km)" required error={form.errors.odometer_reading}>
-                            <Input inputMode="numeric" value={d.odometer_reading} onChange={(e) => form.set('odometer_reading', e.target.value.replace(/\D/g, ''))} placeholder="Masalan 125000" />
-                        </Field>
+                        {!saleOnly && (
+                            <Field label="Hozirgi probeg (km)" required error={form.errors.odometer_reading}>
+                                <Input inputMode="numeric" value={d.odometer_reading} onChange={(e) => form.set('odometer_reading', e.target.value.replace(/\D/g, ''))} placeholder="Masalan 125000" />
+                            </Field>
+                        )}
                         <Field label="Keyingi servisgacha" error={form.errors.next_service_km}>
                             <div className="flex flex-wrap gap-2">
+                                <Chip active={saleOnly} onClick={() => form.set('next_service_km', 0)}>
+                                    0 · Faqat savdo
+                                </Chip>
                                 {INTERVALS.map((km) => (
                                     <Chip key={km} active={d.next_service_km === km} onClick={() => form.set('next_service_km', km)}>
                                         {formatKm(km)}
@@ -338,7 +351,7 @@ export default function PosForm({
                             <Input
                                 className="mt-2"
                                 inputMode="numeric"
-                                value={d.next_service_km ? String(d.next_service_km) : ''}
+                                value={String(d.next_service_km)}
                                 onChange={(e) => form.set('next_service_km', Number(e.target.value.replace(/\D/g, '').slice(0, 5)) || 0)}
                                 placeholder="Yoki qo'lda kiriting, masalan 6500"
                             />
@@ -351,7 +364,9 @@ export default function PosForm({
                                 <Input type="date" value={d.service_date} onChange={(e) => form.set('service_date', e.target.value)} />
                             </Field>
                         </div>
-                        {d.odometer_reading && (
+                        {saleOnly ? (
+                            <p className="text-xs text-slate-500">Faqat savdo yoziladi: probeg, keyingi servis va eslatmalar o'zgarmaydi.</p>
+                        ) : d.odometer_reading && (
                             <p className="text-xs text-slate-500">
                                 Keyingi servis: <b>{formatKm(num(d.odometer_reading) + d.next_service_km)}</b> da. Eslatma avtomatik yuboriladi.
                             </p>
