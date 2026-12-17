@@ -12,6 +12,7 @@ use App\Http\Controllers\GlobalProductController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\ProductBrandController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
@@ -189,6 +190,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/products/catalog', [ProductController::class, 'catalog'])->name('products.catalog');
         Route::post('/products/copy-from-catalog', [ProductController::class, 'copyFromCatalog'])->name('products.copy-from-catalog');
         Route::resource('products', ProductController::class);
+        Route::get('/product-brands', [ProductBrandController::class, 'index'])->name('product-brands.index');
+        Route::get('/product-brands/{brand}', [ProductBrandController::class, 'show'])->name('product-brands.show');
+        Route::put('/product-brands/{brand}', [ProductBrandController::class, 'update'])->name('product-brands.update');
         Route::get('/products/{product}/adjust-stock', [ProductController::class, 'adjustStock'])->name('products.adjust-stock');
         Route::post('/products/{product}/adjust-stock', [ProductController::class, 'processStockAdjustment'])->name('products.process-stock-adjustment');
 

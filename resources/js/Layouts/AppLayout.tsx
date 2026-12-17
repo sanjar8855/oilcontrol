@@ -74,6 +74,7 @@ function useNavigation(): NavGroup[] {
                 { label: t('nav.products'), route: 'products.index', active: 'products.*', icon: Package, permission: 'products.manage' },
                 { label: t('nav.inventories'), route: 'inventories.index', active: 'inventories.*', icon: ClipboardCheck, permission: 'products.manage' },
                 { label: t('nav.suppliers'), route: 'suppliers.index', active: 'suppliers.*', icon: Truck, permission: 'suppliers.manage' },
+                { label: t('nav.product_brands', {}, 'Brendlar'), route: 'product-brands.index', active: 'product-brands.*', icon: Tag, permission: 'products.manage' },
                 { label: t('nav.categories'), route: 'categories.index', active: 'categories.*', icon: FolderTree, permission: 'categories.manage' },
             ],
         },
