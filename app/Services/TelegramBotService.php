@@ -519,6 +519,8 @@ class TelegramBotService
                 ? "⚠️ Остаток долга: {$data['remaining_amount']}\n"
                 : "✅ Оплачено полностью\n";
 
+            $message .= $this->cashbackLines($data, true);
+
             $message .= "\n📅 Следующий сервис: <b>{$data['next_service_km']} км</b>";
         } else {
             $message = "🧾 <b>Kvitansiya</b>\n\n";
@@ -532,9 +534,56 @@ class TelegramBotService
                 ? "⚠️ Qarz qoldig'i: {$data['remaining_amount']}\n"
                 : "✅ To'liq to'landi\n";
 
+            $message .= $this->cashbackLines($data, false);
+
             $message .= "\n📅 Keyingi servis: <b>{$data['next_service_km']} km</b>";
         }
 
         return $this->sendMessage($chatId, $message, $this->miniAppKeyboard($isRu ? '🧾 Смотреть квитанции' : '🧾 Kvitansiyalarni ko\'rish'));
+    }
+
+    /** Qarz to'langanda yig'ilgan cashback haqida xabar. */
+    public function sendCashbackEarned(string $chatId, array $data): bool
+    {
+        $isRu = ($data['locale'] ?? 'uz') === 'ru';
+        $money = fn ($v) => number_format((float) $v, 0, '.', ' ');
+
+        if ($isRu) {
+            $message = "💳 <b>Оплата принята</b>\n\n";
+            $message .= "Уважаемый(ая) <b>{$data['client_name']}</b>, получена оплата {$money($data['paid_amount'])} сум.\n";
+            $message .= (($data['remaining_amount'] ?? 0) > 0)
+                ? "⚠️ Остаток долга: {$money($data['remaining_amount'])} сум\n"
+                : "✅ Долг полностью погашен\n";
+        } else {
+            $message = "💳 <b>To'lov qabul qilindi</b>\n\n";
+            $message .= "Hurmatli <b>{$data['client_name']}</b>, {$money($data['paid_amount'])} so'm to'lov qabul qilindi.\n";
+            $message .= (($data['remaining_amount'] ?? 0) > 0)
+                ? "⚠️ Qarz qoldig'i: {$money($data['remaining_amount'])} so'm\n"
+                : "✅ Qarz to'liq yopildi\n";
+        }
+
+        $message .= $this->cashbackLines(['cashback_earned' => $data['earned'], 'cashback_balance' => $data['balance']], $isRu);
+
+        return $this->sendMessage($chatId, $message, $this->miniAppKeyboard($isRu ? '🎁 Мой кэшбэк' : '🎁 Cashbackim'));
+    }
+
+    /** Kvitansiya/xabar uchun cashback qatorlari ("+X cashback, jami Y"). */
+    protected function cashbackLines(array $data, bool $isRu): string
+    {
+        $earned = (float) ($data['cashback_earned'] ?? 0);
+        if (!array_key_exists('cashback_balance', $data) || ($earned <= 0 && (float) $data['cashback_balance'] <= 0)) {
+            return '';
+        }
+
+        $money = fn ($v) => number_format((float) $v, 0, '.', ' ');
+        $lines = "\n";
+        if ($earned > 0) {
+            $lines .= $isRu ? "🎁 Кэшбэк: <b>+{$money($earned)} сум</b>\n" : "🎁 Cashback: <b>+{$money($earned)} so'm</b>\n";
+        }
+        $lines .= $isRu
+            ? "💰 Накоплено кэшбэка: <b>{$money($data['cashback_balance'])} сум</b>\n"
+            : "💰 Jami cashback: <b>{$money($data['cashback_balance'])} so'm</b>\n";
+
+        return $lines;
     }
 }

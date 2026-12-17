@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\BranchController;
+use App\Http\Controllers\WorkshopSettingsController;
 use App\Http\Controllers\BrandController;
 use App\Http\Controllers\CarMakeController;
 use App\Http\Controllers\CategoryController;
@@ -135,6 +136,12 @@ Route::middleware('auth')->group(function () {
 
     // Foydalanuvchilar (Users) CRUD - Faqat superadmin va director
     Route::resource('users', UserController::class)->middleware('can:users.manage');
+
+    // Kompaniya sozlamalari (cashback foizi) - Faqat superadmin va director
+    Route::middleware('can:workshop-settings.manage')->group(function () {
+        Route::get('/workshop-settings', [WorkshopSettingsController::class, 'edit'])->name('workshop-settings.edit');
+        Route::put('/workshop-settings', [WorkshopSettingsController::class, 'update'])->name('workshop-settings.update');
+    });
 
     // Filiallar (Branches) CRUD - Faqat superadmin va director
     Route::resource('branches', BranchController::class)->except(['show'])->middleware('can:branches.manage');

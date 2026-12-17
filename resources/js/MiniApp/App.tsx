@@ -1,4 +1,4 @@
-import { ArrowLeft, CalendarClock, Car, CreditCard, Loader2, Phone } from 'lucide-react';
+import { ArrowLeft, CalendarClock, Car, CreditCard, Gift, Loader2, Phone } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { cx } from '@/Components/ui';
 import { formatDate, formatKm, formatMoney, PAYMENT_STATUS_LABELS } from '@/lib/format';
@@ -85,6 +85,7 @@ function Garage({ clients, onOpen }: { clients: GarageClient[]; onOpen: (id: num
                             </span>
                         </div>
                     )}
+                    {(client.cashback_balance > 0 || client.cashback_history.length > 0) && <CashbackCard client={client} />}
                     {client.vehicles.map((vehicle) => (
                         <VehicleCard key={vehicle.id} vehicle={vehicle} workshopName={client.workshop_name} onOpen={() => onOpen(vehicle.id)} />
                     ))}
@@ -95,6 +96,48 @@ function Garage({ clients, onOpen }: { clients: GarageClient[]; onOpen: (id: num
                     )}
                 </section>
             ))}
+        </div>
+    );
+}
+
+function CashbackCard({ client }: { client: GarageClient }) {
+    const [open, setOpen] = useState(false);
+    return (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-500/30 dark:bg-emerald-500/10">
+            <div className="flex items-center gap-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-white">
+                    <Gift className="size-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                    <div className="text-xs text-emerald-800/70 dark:text-emerald-200/70">{client.workshop_name} · cashback</div>
+                    <div className="font-mono text-xl font-bold text-emerald-700 dark:text-emerald-300">{formatMoney(client.cashback_balance)}</div>
+                </div>
+            </div>
+            <p className="mt-2 text-xs text-emerald-800/80 dark:text-emerald-200/80">
+                Har bir to'lovdan {client.cashback_percent}% yig'iladi. Keyingi servisda shu summani to'lovdan ayirtirishingiz mumkin.
+            </p>
+            {client.cashback_history.length > 0 && (
+                <>
+                    <button type="button" onClick={() => setOpen((v) => !v)} className="mt-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                        {open ? 'Tarixni yopish' : "Tarixni ko'rish"}
+                    </button>
+                    {open && (
+                        <ul className="mt-2 divide-y divide-emerald-200/60 text-sm dark:divide-emerald-500/20">
+                            {client.cashback_history.map((t) => (
+                                <li key={t.id} className="flex justify-between py-1.5">
+                                    <span className="text-slate-600 dark:text-slate-300">
+                                        {formatDate(t.date)} · {t.type === 'earn' ? "yig'ildi" : 'ishlatildi'}
+                                    </span>
+                                    <span className={cx('font-mono font-semibold', t.amount > 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500')}>
+                                        {t.amount > 0 ? '+' : '−'}
+                                        {formatMoney(Math.abs(t.amount))}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </>
+            )}
         </div>
     );
 }

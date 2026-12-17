@@ -30,6 +30,7 @@ const RULES: [RegExp, string, Tab?][] = [
     [/^\/users\/(\d+)$/, 'userShow'],
     [/^\/users$/, 'users'],
     [/^\/branches$/, 'branches'],
+    [/^\/workshop-settings$/, 'workshopSettings'],
     [/^\/car-makes$/, 'carMakes'],
     [/^\/global-categories$/, 'globalCatalog'],
     [/^\/profile$/, 'profile'],

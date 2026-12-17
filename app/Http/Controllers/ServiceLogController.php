@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Client;
 use App\Models\ServiceLog;
 use App\Models\Vehicle;
+use App\Services\CashbackService;
 use App\Services\ReminderService;
 use App\Services\StockMovementService;
 use App\Services\TelegramBotService;
@@ -71,6 +73,7 @@ class ServiceLogController extends Controller
                     'model' => $vehicle->model,
                     'avg_monthly_km' => $vehicle->avg_monthly_km,
                     'branch_id' => $vehicle->client->branch_id,
+                    'cashback_balance' => (float) $vehicle->client->cashback_balance,
                     'suggested_odometer_reading' => $vehicle->latestService
                         ? $vehicle->latestService->odometer_reading + $vehicle->latestService->next_service_km
                         : null,
@@ -119,7 +122,7 @@ class ServiceLogController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request, ReminderService $reminderService, TelegramBotService $telegramBot): RedirectResponse
+    public function store(Request $request, ReminderService $reminderService, TelegramBotService $telegramBot, CashbackService $cashbackService): RedirectResponse
     {
         $validated = $request->validate([
             'vehicle_id' => 'required|exists:vehicles,id',
@@ -144,6 +147,8 @@ class ServiceLogController extends Controller
             'click_amount' => 'nullable|numeric|min:0',
             'card_amount' => 'nullable|numeric|min:0',
             'payme_amount' => 'nullable|numeric|min:0',
+            // Mijozning yig'ilgan cashback'idan to'lanadigan qism
+            'cashback_amount' => 'nullable|numeric|min:0',
             'is_credit' => 'nullable|boolean',
             'due_date' => 'nullable|date|after_or_equal:service_date',
             'currency' => 'nullable|in:USD,UZS',
@@ -185,6 +190,14 @@ class ServiceLogController extends Controller
                 $item['total_price'] = $item['quantity'] * $item['unit_price'];
                 return $item;
             })->all();
+        }
+
+        $cashbackAmount = round((float) ($validated['cashback_amount'] ?? 0), 2);
+        unset($validated['cashback_amount']);
+        if ($cashbackAmount > (float) $vehicle->client->cashback_balance + 0.001) {
+            return back()->withErrors([
+                'cashback_amount' => "Mijozning cashback balansi yetarli emas (balans: " . number_format((float) $vehicle->client->cashback_balance, 0, '.', ' ') . " so'm).",
+            ])->withInput();
         }
 
         DB::beginTransaction();
@@ -248,6 +261,17 @@ class ServiceLogController extends Controller
             // Total amount ni hisoblash
             $serviceLog->calculateTotal();
 
+            // Cashbackdan to'lov: mijoz balansi va servis jamidan oshmasligi kerak
+            if ($cashbackAmount > 0) {
+                if ($cashbackAmount > (float) Client::whereKey($vehicle->client_id)->lockForUpdate()->value('cashback_balance') + 0.001) {
+                    throw new \RuntimeException("Mijozning cashback balansi yetarli emas.");
+                }
+                if ($cashbackAmount > (float) $serviceLog->total_amount + 0.001) {
+                    throw new \RuntimeException("Cashbackdan to'lov servis summasidan oshmasligi kerak.");
+                }
+                $serviceLog->addPayment(amount: $cashbackAmount, method: CashbackService::METHOD, notes: "Cashbackdan to'lov");
+            }
+
             // Kassadagi har bir to'lov usuli alohida Payment yozuvi sifatida qayd qilinadi
             $initialPayments = [
                 'cash' => ['cash_amount', 'naqd'],
@@ -287,6 +311,8 @@ class ServiceLogController extends Controller
                     'odometer_reading' => number_format($serviceLog->odometer_reading),
                     'total_amount' => number_format($serviceLog->total_amount, 0) . " so'm",
                     'remaining_amount' => (float) $serviceLog->remaining_amount,
+                    'cashback_earned' => $cashbackService->earnedForServiceLog($serviceLog),
+                    'cashback_balance' => (float) $vehicle->client->fresh()->cashback_balance,
                     'next_service_km' => number_format($serviceLog->odometer_reading + $serviceLog->next_service_km),
                     'locale' => $vehicle->client->locale ?? 'uz',
                 ]);
@@ -438,7 +464,10 @@ class ServiceLogController extends Controller
         }
 
         $vehicleId = $serviceLog->vehicle_id;
-        $serviceLog->delete();
+        DB::transaction(function () use ($serviceLog) {
+            app(CashbackService::class)->revertForServiceLog($serviceLog);
+            $serviceLog->delete();
+        });
 
         return redirect()->route('vehicles.show', $vehicleId)
             ->with('success', 'Servis yozuvi o\'chirildi!');

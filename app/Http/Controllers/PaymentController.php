@@ -2,10 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ClientCashbackTransaction;
 use App\Models\Payment;
 use App\Models\ServiceLog;
+use App\Services\CashbackService;
+use App\Services\TelegramBotService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -102,7 +106,7 @@ class PaymentController extends Controller
     /**
      * Yangi to'lovni saqlash
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, TelegramBotService $telegramBot): RedirectResponse
     {
         $validated = $request->validate([
             'service_log_id' => 'required|exists:service_logs,id',
@@ -133,12 +137,27 @@ class PaymentController extends Controller
             ])->withInput();
         }
 
-        // To'lovni qo'shish
-        $serviceLog->addPayment(
+        // To'lovni qo'shish (cashback shu yerda, ServiceLog::addPayment ichida yig'iladi)
+        $payment = DB::transaction(fn () => $serviceLog->addPayment(
             amount: $validated['amount'],
             method: $validated['payment_method'],
             notes: $validated['notes'] ?? null
-        );
+        ));
+
+        // Qarz to'langanda yig'ilgan cashback haqida mijozga xabar
+        $client = $serviceLog->vehicle->client->fresh();
+        $earned = (float) ClientCashbackTransaction::where('payment_id', $payment->id)
+            ->where('type', ClientCashbackTransaction::EARN)->value('amount');
+        if ($earned > 0 && $client->telegram_id) {
+            $telegramBot->sendCashbackEarned($client->telegram_id, [
+                'client_name' => $client->name,
+                'paid_amount' => (float) $payment->amount,
+                'earned' => $earned,
+                'balance' => (float) $client->cashback_balance,
+                'remaining_amount' => (float) $serviceLog->remaining_amount,
+                'locale' => $client->locale ?? 'uz',
+            ]);
+        }
 
         return redirect()->route('service-logs.show', $serviceLog->id)
             ->with('success', 'To\'lov muvaffaqiyatli qo\'shildi!');
@@ -200,8 +219,11 @@ class PaymentController extends Controller
             $serviceLog->payment_status = 'paid';
         }
 
-        $serviceLog->save();
-        $payment->delete();
+        DB::transaction(function () use ($serviceLog, $payment) {
+            app(CashbackService::class)->revertForPayment($payment);
+            $serviceLog->save();
+            $payment->delete();
+        });
 
         return redirect()->route('service-logs.show', $serviceLogId)
             ->with('success', 'To\'lov o\'chirildi!');

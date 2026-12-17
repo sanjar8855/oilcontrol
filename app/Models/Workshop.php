@@ -23,6 +23,7 @@ class Workshop extends Model
         'is_active',
         'onboarding_step',
         'onboarding_completed_at',
+        'cashback_percent',
     ];
 
     protected $casts = [
@@ -31,6 +32,7 @@ class Workshop extends Model
         'limits_override' => 'array',
         'is_active' => 'boolean',
         'onboarding_completed_at' => 'datetime',
+        'cashback_percent' => 'decimal:2',
     ];
 
     // Relationships

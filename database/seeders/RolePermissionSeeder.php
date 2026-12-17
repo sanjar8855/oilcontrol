@@ -25,6 +25,7 @@ class RolePermissionSeeder extends Seeder
         'users.manage',
         'car-makes.manage',
         'branches.manage',
+        'workshop-settings.manage',
     ];
 
     /**

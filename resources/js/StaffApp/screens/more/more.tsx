@@ -1,4 +1,4 @@
-import { Banknote, Building2, Car, CreditCard, Factory, Globe, KeyRound, Library, LogOut, Monitor, Pencil, Plus, Trash2, Truck, UserCircle2, Users, Wallet } from 'lucide-react';
+import { Banknote, Building2, Car, CreditCard, Factory, Globe, KeyRound, Library, LogOut, Monitor, Pencil, Plus, Settings, Trash2, Truck, UserCircle2, Users, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { EMPLOYMENT_LABELS, formatDate, formatMoney, PAYMENT_METHOD_LABELS, ROLE_LABELS, today } from '@/lib/format';
 import type { Expense, Salary, User } from '@/types';
@@ -29,6 +29,7 @@ export function More() {
         ['salaries', 'Oylik maoshlar', Banknote, 'salaries.manage'],
         ['users', 'Xodimlar', UserCircle2, 'users.manage'],
         ['branches', 'Filiallar', Building2, 'branches.manage'],
+        ['workshopSettings', 'Kompaniya sozlamalari', Settings, 'workshop-settings.manage'],
         ['carMakes', 'Mashina modellari', Factory, 'car-makes.manage'],
         ['globalCatalog', 'Global katalog', Library, 'global-products.manage'],
     ];
@@ -540,6 +541,22 @@ export function BranchForm({ id }: { id?: number }) {
                 { name: 'is_active', label: 'Faol', type: 'toggle' },
             ]}
             payload={(d) => ({ ...d, code: d.code || null, address: d.address || null, phone: d.phone || null, email: d.email || null })}
+        />
+    );
+}
+
+/* ---------- Kompaniya sozlamalari ---------- */
+
+export function WorkshopSettings() {
+    return (
+        <FormScreen<{ cashback_percent: string }, { settings: { cashback_percent: number } }>
+            title="Kompaniya sozlamalari"
+            load={route('workshop-settings.edit')}
+            method="put"
+            url={route('workshop-settings.update')}
+            initial={({ settings }) => ({ cashback_percent: String(settings.cashback_percent) })}
+            fields={() => [{ name: 'cashback_percent', label: 'Cashback foizi (%)', type: 'number', required: true, hint: "Mijoz pul bilan to'lagan summadan shuncha foiz cashback yig'iladi. 0 — o'chirilgan." }]}
+            payload={(d) => ({ cashback_percent: d.cashback_percent.replace(',', '.') })}
         />
     );
 }

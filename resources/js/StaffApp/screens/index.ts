@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import { ClientForm, ClientShow, Clients } from './more/clients';
-import { BranchForm, Branches, CarMakeModels, CarMakes, CarModelShow, ExpenseForm, Expenses, More, Profile, Salaries, SalaryCreate, SalaryShow, UserForm, UserShow, UsersList } from './more/more';
+import { BranchForm, Branches, CarMakeModels, CarMakes, CarModelShow, ExpenseForm, Expenses, More, Profile, Salaries, SalaryCreate, SalaryShow, UserForm, UserShow, UsersList, WorkshopSettings } from './more/more';
 import { GlobalCatalog, GlobalProducts, GlobalTaxa, GlobalTaxon } from './more/globalCatalog';
 import { PaymentShow, Payments } from './more/payments';
 import { VehicleForm, VehicleShow, Vehicles } from './more/vehicles';
@@ -70,6 +70,7 @@ export const SCREENS: Record<string, ComponentType<any>> = {
     userShow: UserShow,
     userForm: UserForm,
     branches: Branches,
+    workshopSettings: WorkshopSettings,
     branchForm: BranchForm,
     carMakes: CarMakes,
     carMakeModels: CarMakeModels,

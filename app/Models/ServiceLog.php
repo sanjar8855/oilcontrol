@@ -142,6 +142,8 @@ class ServiceLog extends Model
 
         $this->save();
 
+        app(\App\Services\CashbackService::class)->recordForPayment($this, $payment);
+
         return $payment;
     }
 

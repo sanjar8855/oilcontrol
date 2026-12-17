@@ -19,6 +19,7 @@ return [
         'users' => 'Сотрудники',
         'branches' => 'Филиалы',
         'car_makes' => 'Марки авто',
+        'workshop_settings' => 'Настройки компании',
         'global_products' => 'Глобальные товары',
         'global_brands' => 'Глобальные бренды',
         'global_categories' => 'Общие категории',

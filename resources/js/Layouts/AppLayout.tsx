@@ -21,6 +21,7 @@ import {
     Plus,
     Receipt,
     RefreshCw,
+    Settings,
     Sun,
     Truck,
     UserCircle2,
@@ -101,6 +102,7 @@ function useNavigation(): NavGroup[] {
                 { label: t('nav.users'), route: 'users.index', active: 'users.*', icon: UserCircle2, permission: 'users.manage' },
                 { label: t('nav.branches'), route: 'branches.index', active: 'branches.*', icon: Building2, permission: 'branches.manage' },
                 { label: t('nav.car_makes'), route: 'car-makes.index', active: 'car-makes.*', icon: Factory, permission: 'car-makes.manage' },
+                { label: t('nav.workshop_settings'), route: 'workshop-settings.edit', active: 'workshop-settings.*', icon: Settings, permission: 'workshop-settings.manage' },
             ],
         },
         {

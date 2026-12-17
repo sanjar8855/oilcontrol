@@ -180,7 +180,7 @@ export function SupplierPayment({ id }: { id: number }) {
             fields={(p) => [
                 { name: 'currency', label: 'Valyuta', type: 'select', options: [['UZS', "So'm"], ['USD', 'Dollar']] },
                 { name: 'amount', label: 'Summa', type: 'number', required: true, hint: `Qarz: ${balanceText(p.balances)}` },
-                { name: 'payment_method', label: "To'lov usuli", type: 'select', options: Object.entries(PAYMENT_METHOD_LABELS) },
+                { name: 'payment_method', label: "To'lov usuli", type: 'select', options: Object.entries(PAYMENT_METHOD_LABELS).filter(([m]) => m !== 'cashback') },
                 { name: 'notes', label: 'Izoh' },
             ]}
             payload={(d) => ({ ...d, amount: Number(d.amount), notes: d.notes || null })}

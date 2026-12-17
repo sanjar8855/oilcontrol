@@ -25,6 +25,7 @@ return [
         'users' => 'Xodimlar',
         'branches' => 'Filiallar',
         'car_makes' => 'Avto markalari',
+        'workshop_settings' => 'Kompaniya sozlamalari',
         'global_products' => 'Global mahsulotlar',
         'global_brands' => 'Global brendlar',
         'global_categories' => 'Global kategoriyalar',

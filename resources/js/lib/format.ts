@@ -88,6 +88,7 @@ export const PAYMENT_METHOD_LABELS: Record<string, string> = {
     payme: 'Payme',
     transfer: "Bank o'tkazma",
     other: 'Boshqa',
+    cashback: 'Cashback',
 };
 
 export const PAYMENT_STATUS_LABELS: Record<string, string> = {

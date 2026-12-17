@@ -30,6 +30,9 @@ export interface GarageClient {
     workshop_name: string | null;
     workshop_phone: string | null;
     debt: number;
+    cashback_balance: number;
+    cashback_percent: number;
+    cashback_history: { id: number; type: 'earn' | 'spend'; amount: number; date: string | null }[];
     vehicles: GarageVehicle[];
 }
 

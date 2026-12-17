@@ -29,6 +29,8 @@ export interface PosVehicle {
     avg_monthly_km: number | null;
     suggested_odometer_reading: number | null;
     branch_id: number | null;
+    /** Mijozning yig'ilgan cashback balansi */
+    cashback_balance?: Num;
 }
 
 interface CarModelInfo {
@@ -57,8 +59,6 @@ const INTERVALS = [5000, 6000, 7000, 8000, 10000];
 const PAY_FIELDS = [
     ['cash_amount', 'Naqd'],
     ['card_amount', 'Karta'],
-    ['click_amount', 'Click'],
-    ['payme_amount', 'Payme'],
 ] as const;
 type PayField = (typeof PAY_FIELDS)[number][0];
 
@@ -105,12 +105,12 @@ export default function PosForm({
         odometer_reading: '',
         next_service_km: 5000,
         avg_daily_km: '40',
-        labor_cost: '',
+        discount_on: false,
         discount_amount: '',
+        cashback_on: false,
+        cashback_amount: '',
         cash_amount: '',
         card_amount: '',
-        click_amount: '',
-        payme_amount: '',
         is_credit: false,
         due_date: '',
         notes: '',
@@ -141,10 +141,12 @@ export default function PosForm({
     }, [d.vehicle_id]);
 
     const productsSubtotal = lines.reduce((s, l) => s + l.quantity * l.unitPrice, 0);
-    const labor = num(d.labor_cost);
-    const discount = num(d.discount_amount);
-    const total = Math.max(0, productsSubtotal + labor - discount);
-    const paid = PAY_FIELDS.reduce((s, [f]) => s + num(d[f]), 0);
+    const discount = d.discount_on ? num(d.discount_amount) : 0;
+    const total = Math.max(0, productsSubtotal - discount);
+    const cashbackBalance = num(vehicle?.cashback_balance ?? 0);
+    const cashbackUsed = d.cashback_on ? num(d.cashback_amount) : 0;
+    const cashbackMax = Math.min(cashbackBalance, total);
+    const paid = cashbackUsed + PAY_FIELDS.reduce((s, [f]) => s + num(d[f]), 0);
     const remaining = Math.max(0, total - paid);
     const overpaid = paid > total + 0.009;
 
@@ -249,6 +251,8 @@ export default function PosForm({
         );
 
     const fillRemaining = (f: PayField) => form.set(f, String(Math.max(0, total - (paid - num(d[f])))));
+    // Cashback: yoqilganda odatda butun balans (lekin jamidan oshmasdan) ishlatiladi
+    const toggleCashback = (on: boolean) => form.setData((x) => ({ ...x, cashback_on: on, cashback_amount: on ? String(cashbackMax) : '' }));
 
     const goItems = () => {
         setLocalError(null);
@@ -260,7 +264,8 @@ export default function PosForm({
 
     const submit = async () => {
         setLocalError(null);
-        if (lines.length === 0 && labor <= 0) return setLocalError("Kamida bitta mahsulot yoki ish haqi kiriting");
+        if (lines.length === 0) return setLocalError('Kamida bitta mahsulot kiriting');
+        if (cashbackUsed > cashbackBalance + 0.009) return setLocalError(`Cashback balansi: ${formatMoney(cashbackBalance)}`);
         if (lines.some((l) => l.quantity <= 0)) return setLocalError("Miqdori 0 bo'lgan qatorlarni o'chiring");
         if (overpaid) return setLocalError("To'langan summa jami summadan oshib ketdi");
         if (d.next_service_km < 1000 || d.next_service_km > 50000) {
@@ -276,15 +281,13 @@ export default function PosForm({
             next_service_km: d.next_service_km,
             avg_monthly_km: Math.round(dailyKm * 30),
             service_type: 'Servis',
-            labor_cost: labor,
             discount_amount: discount,
+            cashback_amount: cashbackUsed,
             notes: d.notes,
             products: lines.filter((l) => l.productId).map((l) => ({ id: l.productId, quantity: l.quantity, unit_price: l.unitPrice })),
             manual_items: lines.filter((l) => !l.productId).map((l) => ({ name: l.name, quantity: l.quantity, unit_price: l.unitPrice })),
             cash_amount: num(d.cash_amount),
             card_amount: num(d.card_amount),
-            click_amount: num(d.click_amount),
-            payme_amount: num(d.payme_amount),
             is_credit: d.is_credit,
             due_date: d.is_credit && d.due_date ? d.due_date : null,
         });
@@ -536,19 +539,23 @@ export default function PosForm({
             {step === 'pay' && (
                 <>
                     <div className="space-y-4 rounded-2xl bg-white p-4 shadow-xs ring-1 ring-slate-200/60 dark:bg-slate-900 dark:ring-slate-800">
-                        <div className="grid grid-cols-2 gap-3">
-                            <Field label="Ish haqi" error={form.errors.labor_cost}>
-                                <Input inputMode="decimal" value={d.labor_cost} onChange={(e) => form.set('labor_cost', e.target.value)} placeholder="0" />
+                        <Toggle label="Chegirma" checked={d.discount_on} onChange={(v) => form.setData((x) => ({ ...x, discount_on: v, discount_amount: v ? x.discount_amount : '' }))} />
+                        {d.discount_on && (
+                            <Field label="Chegirma summasi" error={form.errors.discount_amount}>
+                                <Input inputMode="decimal" value={d.discount_amount} onChange={(e) => form.set('discount_amount', e.target.value)} placeholder="0" autoFocus />
                             </Field>
-                            <Field label="Chegirma" error={form.errors.discount_amount}>
-                                <Input inputMode="decimal" value={d.discount_amount} onChange={(e) => form.set('discount_amount', e.target.value)} placeholder="0" />
-                            </Field>
-                        </div>
+                        )}
                         <div className="rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/60">
                             <div className="flex justify-between">
                                 <span className="text-slate-500">Jami</span>
                                 <b className="text-lg [font-variant-numeric:tabular-nums]">{formatMoney(total)}</b>
                             </div>
+                            {cashbackUsed > 0 && (
+                                <div className="flex justify-between">
+                                    <span className="text-slate-500">Cashbackdan</span>
+                                    <span className="[font-variant-numeric:tabular-nums] text-emerald-700 dark:text-emerald-400">−{formatMoney(cashbackUsed)}</span>
+                                </div>
+                            )}
                             <div className="flex justify-between">
                                 <span className="text-slate-500">To'landi</span>
                                 <span className="[font-variant-numeric:tabular-nums]">{formatMoney(paid)}</span>
@@ -557,6 +564,27 @@ export default function PosForm({
                                 <span className="text-slate-500">Qoldiq (qarz)</span>
                                 <span className={cx('[font-variant-numeric:tabular-nums] font-semibold', remaining > 0 && 'text-red-600')}>{formatMoney(remaining)}</span>
                             </div>
+                        </div>
+                        <div className="rounded-xl bg-emerald-50 p-3 dark:bg-emerald-500/10">
+                            <div className="flex items-center justify-between text-sm">
+                                <span className="text-emerald-800 dark:text-emerald-300">Mijozning cashback'i</span>
+                                <b className="[font-variant-numeric:tabular-nums] text-emerald-700 dark:text-emerald-300">{formatMoney(cashbackBalance)}</b>
+                            </div>
+                            {cashbackBalance > 0 && (
+                                <>
+                                    <Toggle label="Cashbackdan to'lash" hint={d.cashback_on ? undefined : "O'chiq bo'lsa, cashback tegilmaydi va yig'ilishda davom etadi"} checked={d.cashback_on} onChange={toggleCashback} />
+                                    {d.cashback_on && (
+                                        <Field label="Cashbackdan qancha" error={form.errors.cashback_amount}>
+                                            <div className="flex gap-2">
+                                                <Input inputMode="decimal" value={d.cashback_amount} onChange={(e) => form.set('cashback_amount', e.target.value)} placeholder="0" />
+                                                <button type="button" onClick={() => form.set('cashback_amount', String(cashbackMax))} className="shrink-0 rounded-xl bg-white px-3 text-xs font-semibold text-emerald-700 dark:bg-slate-800 dark:text-emerald-300">
+                                                    Hammasi
+                                                </button>
+                                            </div>
+                                        </Field>
+                                    )}
+                                </>
+                            )}
                         </div>
                         {PAY_FIELDS.map(([f, label]) => (
                             <Field key={f} label={label} error={form.errors[f]}>

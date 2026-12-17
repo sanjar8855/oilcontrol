@@ -25,6 +25,7 @@ class Client extends Model
 
     protected $casts = [
         'telegram_linked_at' => 'datetime',
+        'cashback_balance' => 'decimal:2',
     ];
 
     // Relationships
@@ -36,6 +37,11 @@ class Client extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    public function cashbackTransactions(): HasMany
+    {
+        return $this->hasMany(ClientCashbackTransaction::class);
     }
 
     public function vehicles(): HasMany

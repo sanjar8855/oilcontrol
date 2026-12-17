@@ -29,7 +29,11 @@ class GarageController extends Controller
         $telegramId = $request->attributes->get('telegram_user')['id'];
 
         $clients = Client::where('telegram_id', $telegramId)
-            ->with(['workshop:id,name,phone', 'vehicles.latestService'])
+            ->with([
+                'workshop:id,name,phone,cashback_percent',
+                'vehicles.latestService',
+                'cashbackTransactions' => fn ($q) => $q->latest('id')->limit(10),
+            ])
             ->get();
 
         $result = $clients->map(function (Client $client) use ($reminderService) {
@@ -42,6 +46,14 @@ class GarageController extends Controller
                 'workshop_name' => $client->workshop?->name,
                 'workshop_phone' => $client->workshop?->phone,
                 'debt' => (float) $debt,
+                'cashback_balance' => (float) $client->cashback_balance,
+                'cashback_percent' => (float) ($client->workshop?->cashback_percent ?? 0),
+                'cashback_history' => $client->cashbackTransactions->map(fn ($t) => [
+                    'id' => $t->id,
+                    'type' => $t->type,
+                    'amount' => (float) $t->amount,
+                    'date' => $t->created_at?->toDateString(),
+                ])->values(),
                 'vehicles' => $client->vehicles->map(function (Vehicle $vehicle) use ($reminderService) {
                     $latest = $vehicle->latestService;
 
