@@ -160,4 +160,44 @@ class ProductBrandPageTest extends TestCase
             $this->assertEquals(0, (float) $p->fresh()->stock_quantity);
         }
     }
+
+    public function test_price_only_edit_does_not_reset_stock_sold_meanwhile(): void
+    {
+        [$user, $workshop] = $this->createDirectorWithWorkshop();
+        $a = Brand::create(['name' => 'Alpha']);
+        $p = $this->product($workshop, $a, ['stock_quantity' => 10]);
+        $p->update(['stock_quantity' => 6]); // tahrir oynasi ochiq turganda sotuv bo'ldi
+
+        $this->actingAs($user)->put(route('product-brands.update', $a), [
+            'items' => [['id' => $p->id, 'selling_price' => 2000]],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertEquals(6, (float) $p->fresh()->stock_quantity);
+        $this->assertEquals(2000, (float) $p->fresh()->selling_price);
+        $this->assertSame(0, StockMovement::where('product_id', $p->id)->count());
+    }
+
+    public function test_usd_product_shows_and_keeps_converted_uzs_prices(): void
+    {
+        [$user, $workshop] = $this->createDirectorWithWorkshop();
+        $a = Brand::create(['name' => 'Alpha']);
+        $p = $this->product($workshop, $a, [
+            'currency' => 'USD', 'exchange_rate' => 12800,
+            'purchase_price_usd' => 4, 'selling_price_usd' => 5,
+            'purchase_price_uzs' => null, 'selling_price_uzs' => null, 'purchase_price' => 4, 'selling_price' => 5,
+        ]);
+
+        $this->actingAs($user)->get(route('product-brands.show', $a))
+            ->assertInertia(fn ($page) => $page->where('products.0.purchase_price', 51200)->where('products.0.selling_price', 64000));
+
+        $this->actingAs($user)->put(route('product-brands.update', $a), [
+            'items' => [['id' => $p->id, 'selling_price' => 70000]],
+        ])->assertSessionHasNoErrors();
+
+        $p->refresh();
+        $this->assertSame('UZS', $p->currency);
+        $this->assertEquals(70000, (float) $p->selling_price_uzs);
+        $this->assertEquals(51200, (float) $p->purchase_price_uzs);
+        $this->assertEquals(51200, (float) $p->purchase_price);
+    }
 }

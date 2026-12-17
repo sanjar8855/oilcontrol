@@ -45,7 +45,8 @@ export default function ProductBrandsShow({ brand, products }: { brand: { id: nu
         setSaving(true);
         router.put(
             route('product-brands.update', brand.id),
-            { items: changed.map((p) => ({ id: p.id, purchase_price: n(draft[p.id].purchase_price), selling_price: n(draft[p.id].selling_price), stock_quantity: n(draft[p.id].stock_quantity) })) },
+            // Faqat o'zgargan maydonlar — shu orada sotuv bo'lgan qoldiq eski qiymat bilan bosilib ketmasin
+            { items: changed.map((p) => ({ id: p.id, ...Object.fromEntries(FIELDS.filter((f) => n(draft[p.id][f]) !== p[f]).map((f) => [f, n(draft[p.id][f])])) })) },
             { preserveScroll: true, onSuccess: () => setEditing(false), onFinish: () => setSaving(false) },
         );
     };

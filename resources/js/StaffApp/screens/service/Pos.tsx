@@ -88,6 +88,7 @@ export default function PosForm({
     const [lines, setLinesRaw] = useState<Line[]>([]);
     // Qo'lda kiritilgan mahsulotlar jami ('' — kiritilmagan, odatiy narxlar)
     const [totalInput, setTotalInput] = useState('');
+    const [totalFocused, setTotalFocused] = useState(false);
     /** Ro'yxat/miqdor o'zgarsa — narxlar odatiyga qaytadi, qo'lda jami bekor bo'ladi */
     const setLines: typeof setLinesRaw = (fn) => {
         setTotalInput('');
@@ -501,15 +502,22 @@ export default function PosForm({
                             <div className="flex items-center gap-2 border-t border-slate-100 px-3 py-2.5 dark:border-slate-800">
                                 <div className="min-w-0 flex-1">
                                     <p className="text-sm font-semibold">Mahsulotlar jami</p>
-                                    <p className="text-[11px] leading-tight text-slate-500">{totalInput ? `Odatiy narxda: ${formatMoney(lines.reduce((s, l) => s + l.quantity * l.basePrice, 0))}` : "O'zgartirsangiz narxlar mos ravishda bo'linadi"}</p>
+                                    <p className="text-[11px] leading-tight text-slate-500">{lines.some((l) => l.unitPrice !== l.basePrice) ? `Odatiy narxda: ${formatMoney(lines.reduce((s, l) => s + l.quantity * l.basePrice, 0))}` : "O'zgartirsangiz narxlar mos ravishda bo'linadi"}</p>
                                 </div>
                                 <div className="w-36 shrink-0">
                                 <Input
                                     className="text-right font-semibold [font-variant-numeric:tabular-nums]"
                                     inputMode="decimal"
-                                    value={totalInput !== '' ? totalInput : String(Math.round(productsSubtotal * 100) / 100)}
+                                    // Fokusda bo'sh qoldirish mumkin (o'chirib, yangidan yozish); fokus ketganda bo'sh bo'lsa — odatiy jami
+                                    value={totalFocused || totalInput !== '' ? totalInput : String(Math.round(productsSubtotal * 100) / 100)}
                                     onChange={(e) => changeTotal(e.target.value)}
-                                    onFocus={(e) => e.target.select()}
+                                    onFocus={(e) => {
+                                        setTotalFocused(true);
+                                        if (totalInput === '') setTotalInput(String(Math.round(productsSubtotal * 100) / 100));
+                                        const el = e.target;
+                                        requestAnimationFrame(() => el.select());
+                                    }}
+                                    onBlur={() => setTotalFocused(false)}
                                 />
                                 </div>
                             </div>

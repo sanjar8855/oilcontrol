@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Brand;
 use App\Models\GlobalProduct;
+use App\Models\Product;
 use App\Models\User;
 use App\Services\StockMovementService;
 use Illuminate\Database\Eloquent\Builder;
@@ -31,6 +32,16 @@ class ProductBrandController extends Controller
         }
 
         return $query;
+    }
+
+    /** Tan narx so'mda (USD mahsulot uchun — kurs bo'yicha). */
+    private static function purchaseUzs(Product $p): float
+    {
+        if ($p->currency === 'USD' && (float) $p->exchange_rate > 0 && $p->purchase_price_usd !== null) {
+            return round((float) $p->purchase_price_usd * (float) $p->exchange_rate, 2);
+        }
+
+        return (float) ($p->purchase_price_uzs ?? $p->purchase_price ?? 0);
     }
 
     private function ofBrand(Builder|HasMany $query, int $brandId): Builder|HasMany
@@ -62,7 +73,7 @@ class ProductBrandController extends Controller
 
         $products = $this->ofBrand($this->products($request->user()), $brand->id)
             ->with('category:id,name')
-            ->get(['id', 'name', 'unit', 'sku', 'category_id', 'purchase_price', 'selling_price', 'purchase_price_uzs', 'selling_price_uzs', 'stock_quantity', 'is_active'])
+            ->get()
             ->sortBy([fn ($p) => $p->category?->name ?? "\u{FFFF}", 'name'])
             ->values()
             ->map(fn ($p) => [
@@ -71,8 +82,8 @@ class ProductBrandController extends Controller
                 'unit' => $p->unit,
                 'sku' => $p->sku,
                 'category' => $p->category?->name,
-                'purchase_price' => (float) ($p->purchase_price_uzs ?? $p->purchase_price),
-                'selling_price' => (float) ($p->selling_price_uzs ?? $p->selling_price),
+                'purchase_price' => self::purchaseUzs($p),
+                'selling_price' => $p->getSellingPriceUzs(),
                 'stock_quantity' => (float) $p->stock_quantity,
                 'is_active' => (bool) $p->is_active,
             ]);
@@ -88,9 +99,10 @@ class ProductBrandController extends Controller
         $validated = $request->validate([
             'items' => 'required|array|min:1',
             'items.*.id' => 'required|integer|distinct',
-            'items.*.purchase_price' => 'required|numeric|min:0',
-            'items.*.selling_price' => 'required|numeric|min:0',
-            'items.*.stock_quantity' => 'required|numeric|min:0',
+            // Faqat o'zgargan maydonlar keladi — kelmagani (masalan, shu orada sotuv bo'lgan qoldiq) tegilmaydi
+            'items.*.purchase_price' => 'sometimes|numeric|min:0|max:9999999999',
+            'items.*.selling_price' => 'sometimes|numeric|min:0|max:9999999999',
+            'items.*.stock_quantity' => 'sometimes|numeric|min:0|max:99999999',
         ]);
 
         $items = collect($validated['items'])->keyBy('id');
@@ -106,20 +118,28 @@ class ProductBrandController extends Controller
         DB::transaction(function () use ($products, $items, $stock) {
             foreach ($products as $product) {
                 $item = $items[$product->id];
-                $prices = [
-                    'currency' => 'UZS',
-                    'purchase_price' => $item['purchase_price'],
-                    'purchase_price_uzs' => $item['purchase_price'],
-                    'selling_price' => $item['selling_price'],
-                    'selling_price_uzs' => $item['selling_price'],
-                ];
-                $product->update($prices);
+                $prices = [];
+                if (array_key_exists('purchase_price', $item) || array_key_exists('selling_price', $item)) {
+                    // Narxlar so'mda kiritiladi; kiritilmagani joriy so'mdagi qiymatida qoladi
+                    $purchase = $item['purchase_price'] ?? self::purchaseUzs($product);
+                    $selling = $item['selling_price'] ?? $product->getSellingPriceUzs();
+                    $prices = [
+                        'currency' => 'UZS',
+                        'purchase_price' => $purchase,
+                        'purchase_price_uzs' => $purchase,
+                        'selling_price' => $selling,
+                        'selling_price_uzs' => $selling,
+                    ];
+                    $product->update($prices);
+                }
 
-                if ((float) $product->stock_quantity !== (float) $item['stock_quantity']) {
+                if (array_key_exists('stock_quantity', $item) && (float) $product->stock_quantity !== (float) $item['stock_quantity']) {
                     // Tuzatish: xarajat ham, ta'minotchi qarzi ham yozilmaydi
                     $stock->recordAdjustment($product->id, (float) $item['stock_quantity'], 'Brend sahifasidan tuzatish');
                     // O'rtacha tan narx qayta hisoblangan bo'lishi mumkin — kiritilgan narx ustun
-                    $product->refresh()->update($prices);
+                    if ($prices) {
+                        $product->refresh()->update($prices);
+                    }
                 }
             }
         });
