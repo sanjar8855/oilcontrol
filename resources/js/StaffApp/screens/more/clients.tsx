@@ -2,7 +2,7 @@ import { Car, Check, Copy, Pencil, Plus, RefreshCw, Send, Trash2, Users } from '
 import { useState } from 'react';
 import QrCode from '@/Components/QrCode';
 import { formatDate, formatMoney, num } from '@/lib/format';
-import type { Client } from '@/types';
+import type { Client, ServiceLog } from '@/types';
 import { str } from '../../form';
 import { useAction, usePage, usePaged, useToast } from '../../lib/hooks';
 import { useNav } from '../../lib/nav';
@@ -10,6 +10,9 @@ import { useCan } from '../../lib/session';
 import { confirmAsk, tg } from '../../lib/telegram';
 import { Badge, Button, Empty, Gate, IconButton, Info, LoadMore, Row, Screen, SearchBar, Section } from '../../ui';
 import FormScreen from '../FormScreen';
+import { ServiceRow } from '../service/ServiceHome';
+
+const RECENT_SERVICES_STEP = 5;
 
 type ClientRow = Client & { debt_total?: number | string | null };
 
@@ -63,6 +66,7 @@ export function ClientShow({ id }: { id: number }) {
     const action = useAction();
     const toast = useToast();
     const [copied, setCopied] = useState(false);
+    const [servicesShown, setServicesShown] = useState(RECENT_SERVICES_STEP);
     const state = usePage<{ client: Client; telegramBotUsername: string | null }>(route('clients.show', id));
 
     const copyLink = async (link: string) => {
@@ -108,6 +112,10 @@ export function ClientShow({ id }: { id: number }) {
             <Gate state={state}>
                 {({ client: c, telegramBotUsername }) => {
                     const link = telegramBotUsername && c.telegram_link_token ? `https://t.me/${telegramBotUsername}?start=${c.telegram_link_token}` : null;
+                    // Barcha mashinalarning servislari — eng yangisi birinchi
+                    const services: ServiceLog[] = (c.vehicles ?? [])
+                        .flatMap((v) => (v.service_logs ?? []).map((s) => ({ ...s, vehicle: { ...v, service_logs: undefined } })))
+                        .sort((a, b) => String(b.service_date).localeCompare(String(a.service_date)) || Number(b.id) - Number(a.id));
                     return (
                         <>
                             <Section>
@@ -195,6 +203,18 @@ export function ClientShow({ id }: { id: number }) {
                                     </div>
                                 ))}
                             </Section>
+
+                            <Section title="So'nggi servislar">
+                                {services.length === 0 && <Row title="Servis yo'q" />}
+                                {services.slice(0, servicesShown).map((s) => (
+                                    <ServiceRow key={s.id} s={s} onClick={() => nav.push('serviceShow', { id: s.id })} />
+                                ))}
+                            </Section>
+                            {services.length > servicesShown && (
+                                <Button variant="ghost" onClick={() => setServicesShown((n) => n + RECENT_SERVICES_STEP * 2)}>
+                                    Yana ko'rsatish ({services.length - servicesShown})
+                                </Button>
+                            )}
                         </>
                     );
                 }}
