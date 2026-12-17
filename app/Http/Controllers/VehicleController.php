@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\CarMake;
 use App\Models\CarModel;
 use App\Models\Client;
+use App\Models\ServiceLog;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\Workshop;
+use App\Services\ReminderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -308,7 +310,7 @@ class VehicleController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Vehicle $vehicle): RedirectResponse
+    public function update(Request $request, Vehicle $vehicle, ReminderService $reminderService): RedirectResponse
     {
         $user = $request->user();
 
@@ -351,6 +353,21 @@ class VehicleController extends Controller
         }
 
         $vehicle->update($validated);
+
+        // O'rtacha yurish o'zgarsa: eslatmalar oxirgi servisdagi avg_monthly_km'dan hisoblanadi,
+        // shuning uchun uni yangilab, kutilayotgan eslatmalarni qayta quramiz.
+        if ($vehicle->wasChanged('avg_monthly_km') && $vehicle->avg_monthly_km) {
+            $latest = ServiceLog::where('vehicle_id', $vehicle->id)
+                ->where('next_service_km', '>', 0)
+                ->orderByDesc('service_date')
+                ->orderByDesc('id')
+                ->first();
+
+            if ($latest) {
+                $latest->update(['avg_monthly_km' => $vehicle->avg_monthly_km]);
+                $reminderService->recalculateForVehicle($vehicle->id);
+            }
+        }
 
         return redirect()->route('vehicles.show', $vehicle)
             ->with('success', 'Avtomobil ma\'lumotlari yangilandi!');
