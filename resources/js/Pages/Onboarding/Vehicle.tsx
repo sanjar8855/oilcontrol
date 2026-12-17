@@ -1,4 +1,5 @@
 import { useForm } from '@inertiajs/react';
+import { normalizePlate } from '@/lib/format';
 import type { FormEvent } from 'react';
 import { Button, Field, Input, Select } from '@/Components/ui';
 import OnboardingLayout from '@/Layouts/OnboardingLayout';
@@ -24,7 +25,7 @@ export default function OnboardingVehicle() {
                     <Input type="tel" value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} placeholder="+998 90 123 45 67" required />
                 </Field>
                 <Field label="Davlat raqami" error={form.errors.plate_number} required>
-                    <Input value={form.data.plate_number} onChange={(e) => form.setData('plate_number', e.target.value.toUpperCase())} placeholder="01 A 777 AA" className="font-mono font-bold" required />
+                    <Input value={form.data.plate_number} onChange={(e) => form.setData('plate_number', normalizePlate(e.target.value))} placeholder="01A777AA" className="font-mono font-bold" required />
                 </Field>
                 <Field label="Mashina modeli" error={form.errors.make}>
                     <Select value={form.data.make} onChange={(e) => form.setData('make', e.target.value)}>

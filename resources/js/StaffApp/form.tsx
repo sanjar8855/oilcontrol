@@ -21,6 +21,8 @@ export interface FieldDef<T> {
     suggestions?: string[];
     /** select uchun: oddiy ro'yxat o'rniga yozib qidiriladigan tanlov (Select2). */
     searchable?: boolean;
+    /** Yozilayotgan qiymatni o'zgartirish (masalan, davlat raqami — katta harf, probelsiz). */
+    transform?: (value: string) => string;
 }
 
 /** Deklarativ forma maydonlari — oddiy CRUD formalari uchun. */
@@ -42,7 +44,7 @@ export function Fields<T extends Record<string, unknown>>({ form, fields }: { fo
                         value: (value ?? '') as string,
                         invalid: !!error,
                         placeholder: f.placeholder,
-                        onChange: (e: { target: { value: string } }) => form.set(f.name, e.target.value as T[typeof f.name]),
+                        onChange: (e: { target: { value: string } }) => form.set(f.name, (f.transform ? f.transform(e.target.value) : e.target.value) as T[typeof f.name]),
                     };
 
                     return (

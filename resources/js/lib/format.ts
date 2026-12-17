@@ -3,9 +3,13 @@ import type { Num } from '@/types';
 /** Laravel decimal'lari string bo'lib keladi — har doim xavfsiz songa aylantiramiz. */
 export function num(value: Num | null | undefined): number {
     if (value === null || value === undefined || value === '') return 0;
-    const parsed = typeof value === 'number' ? value : parseFloat(value);
+    // "300 000" (probel/nbsp bilan) va "1,5" (vergul) ham to'g'ri o'qiladi
+    const parsed = typeof value === 'number' ? value : parseFloat(value.replace(/\s/g, '').replace(',', '.'));
     return Number.isFinite(parsed) ? parsed : 0;
 }
+
+/** Davlat raqami: har doim katta harflarda, probelsiz. */
+export const normalizePlate = (value: string) => value.toUpperCase().replace(/\s/g, '');
 
 const groupThousands = (int: string) => int.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 

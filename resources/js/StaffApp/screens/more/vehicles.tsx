@@ -1,6 +1,6 @@
 import { Car, Pencil, Plus, Trash2, Wrench } from 'lucide-react';
 import { useState } from 'react';
-import { formatDate, formatKm, formatMoney } from '@/lib/format';
+import { formatDate, formatKm, formatMoney, normalizePlate } from '@/lib/format';
 import type { Client, Vehicle } from '@/types';
 import { str } from '../../form';
 import { useAction, usePage, usePaged } from '../../lib/hooks';
@@ -147,7 +147,7 @@ export function VehicleForm({ id, clientId }: { id?: number; clientId?: number }
                 // Mijoz oynasidan ochilganda mijoz tanlangan — maydon yashiriladi.
                 { name: 'client_id', label: 'Mijoz', type: 'select', required: true, empty: 'Tanlang', options: p.clients.map((c) => [c.id, c.name]), show: () => !!id || !clientId },
                 { name: 'make', label: 'Mashina turi', type: 'select', searchable: true, required: true, empty: 'Tanlang', options: makeOptions(p.carMakeGroups, String(d.make ?? '')) },
-                { name: 'plate_number', label: 'Davlat raqami' },
+                { name: 'plate_number', label: 'Davlat raqami', transform: normalizePlate },
                 { name: 'avg_daily_km', label: 'Kuniga ~km', type: 'number' },
                 // Ixtiyoriy — faqat avval kiritilgan bo'lsa (tahrirlashda) ko'rinadi.
                 ...(extra

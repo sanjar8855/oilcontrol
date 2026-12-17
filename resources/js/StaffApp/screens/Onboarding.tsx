@@ -1,6 +1,6 @@
 import { Check, GraduationCap } from 'lucide-react';
 import { useState } from 'react';
-import { formatDate, formatMoney, formatQty } from '@/lib/format';
+import { formatDate, formatMoney, formatQty, normalizePlate } from '@/lib/format';
 import { Fields } from '../form';
 import { useForm, usePage, useToast } from '../lib/hooks';
 import { firstError, send } from '../lib/http';
@@ -138,7 +138,7 @@ function VehicleStep() {
                 fields={[
                     { name: 'name', label: 'Mijoz ismi', required: true },
                     { name: 'phone', label: 'Telefon', type: 'tel', required: true },
-                    { name: 'plate_number', label: 'Davlat raqami', required: true, placeholder: '01 A 777 AA' },
+                    { name: 'plate_number', label: 'Davlat raqami', required: true, placeholder: '01A777AA', transform: normalizePlate },
                     { name: 'make', label: 'Mashina modeli', required: true, placeholder: 'Cobalt' },
                 ]}
             />

@@ -1,4 +1,5 @@
 import { useForm } from '@inertiajs/react';
+import { normalizePlate } from '@/lib/format';
 import { useEffect, type FormEvent } from 'react';
 import { Button, CarMakeSelect, Field, Input, Modal } from '@/Components/ui';
 import type { CarMakeGroup } from '@/types';
@@ -18,7 +19,7 @@ export default function QuickClientModal({
     const form = useForm({ name: '', phone: '', plate_number: initialPlate, make: '', avg_daily_km: '' });
 
     useEffect(() => {
-        if (open) form.setData('plate_number', initialPlate);
+        if (open) form.setData('plate_number', normalizePlate(initialPlate));
     }, [open, initialPlate]);
 
     const submit = (e: FormEvent) => {
@@ -51,8 +52,8 @@ export default function QuickClientModal({
                 <Field label="Davlat raqami" error={form.errors.plate_number} required className="sm:col-span-2">
                     <Input
                         value={form.data.plate_number}
-                        onChange={(e) => form.setData('plate_number', e.target.value.toUpperCase())}
-                        placeholder="01 A 777 AA"
+                        onChange={(e) => form.setData('plate_number', normalizePlate(e.target.value))}
+                        placeholder="01A777AA"
                         className="font-mono font-bold tracking-wide"
                         required
                     />

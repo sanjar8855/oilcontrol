@@ -38,4 +38,10 @@ class Vehicle extends Model
     {
         return $this->hasOne(ServiceLog::class)->latestOfMany('service_date');
     }
+
+    /** Davlat raqami har doim katta harflarda va probelsiz saqlanadi. */
+    public function setPlateNumberAttribute(?string $value): void
+    {
+        $this->attributes['plate_number'] = $value === null ? null : mb_strtoupper(preg_replace('/\s+/u', '', $value));
+    }
 }

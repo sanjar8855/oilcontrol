@@ -1,4 +1,5 @@
 import { useAfterSave } from '../../lib/hooks';
+import { normalizePlate } from '@/lib/format';
 import { useNav } from '../../lib/nav';
 import FormScreen from '../FormScreen';
 import { makeOptions, type CarMakeGroup } from '../more/vehicles';
@@ -11,7 +12,7 @@ function fromQuery(q?: string): { phone: string; plate_number: string } {
     if (/^\+?[\d\s()-]+$/.test(t) && digits.length >= 7) {
         return { phone: digits.length === 9 ? `+998${digits}` : `+${digits}`, plate_number: '' };
     }
-    return { phone: '+998', plate_number: t.toUpperCase() };
+    return { phone: '+998', plate_number: normalizePlate(t) };
 }
 
 /** Tezkor: yangi mijoz + mashina (clients.store-with-vehicle). Saqlangach — mashina sahifasi. */
@@ -29,11 +30,11 @@ export default function QuickClient({ forPos, prefill }: { forPos?: boolean; pre
             fields={(p) => [
                 { name: 'name', label: 'Mijoz ismi', required: true },
                 { name: 'phone', label: 'Telefon raqami', type: 'tel', required: true },
-                { name: 'plate_number', label: 'Avtoraqam', required: true, placeholder: '01 A 123 BC' },
+                { name: 'plate_number', label: 'Avtoraqam', required: true, placeholder: '01A123BC', transform: normalizePlate },
                 { name: 'avg_daily_km', label: 'Kuniga taxminan necha km yuradi', type: 'number', hint: 'Keyingi servis eslatmasini hisoblash uchun' },
                 { name: 'make', label: 'Mashina markasi', type: 'select', searchable: true, empty: 'Tanlang', options: makeOptions(p.carMakeGroups) },
             ]}
-            payload={(d) => ({ ...d, plate_number: String(d.plate_number).toUpperCase().trim(), make: d.make || null, avg_daily_km: d.avg_daily_km === '' ? null : Number(d.avg_daily_km) })}
+            payload={(d) => ({ ...d, plate_number: normalizePlate(String(d.plate_number)), make: d.make || null, avg_daily_km: d.avg_daily_km === '' ? null : Number(d.avg_daily_km) })}
             onSaved={(res) => {
                 const id = Number(/\/vehicles\/(\d+)/.exec(res.redirect ?? '')?.[1]);
                 if (forPos && id) {

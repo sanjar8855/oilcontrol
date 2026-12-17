@@ -1,4 +1,5 @@
 import { useForm } from '@inertiajs/react';
+import { normalizePlate } from '@/lib/format';
 import { Car } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { Button, Card, CarMakeSelect, Field, FormActions, Input, LinkButton, PageHeader, Textarea } from '@/Components/ui';
@@ -40,8 +41,8 @@ export default function ClientsCreate({ carMakeGroups }: { carMakeGroups: CarMak
                             <Field label="Davlat raqami" error={form.errors.plate_number}>
                                 <Input
                                     value={form.data.plate_number}
-                                    onChange={(e) => form.setData('plate_number', e.target.value.toUpperCase())}
-                                    placeholder="01 A 777 AA"
+                                    onChange={(e) => form.setData('plate_number', normalizePlate(e.target.value))}
+                                    placeholder="01A777AA"
                                     className="font-mono font-bold"
                                 />
                             </Field>
