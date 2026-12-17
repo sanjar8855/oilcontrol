@@ -19,22 +19,63 @@ class CarMakeController extends Controller
     {
         $workshop = $request->user()->currentWorkshop();
 
+        // Mini app: `summary=1` — markalar ro'yxati (qidiruv uchun model nomlari bilan), mahsulotlarsiz.
+        if ($request->boolean('summary')) {
+            return Inertia::render('CarMakes/Index', [
+                'carMakes' => CarMake::withCount('carModels')
+                    ->with(['carModels' => fn ($q) => $q->select('id', 'car_make_id', 'name')->orderBy('name')])
+                    ->orderBy('sort_order')
+                    ->orderBy('name')
+                    ->get(),
+                'products' => [],
+                'hasWorkshop' => (bool) $workshop,
+            ]);
+        }
+
         $carMakes = CarMake::with(['carModels' => function ($query) use ($workshop) {
             $query->orderBy('name')->with(['products' => function ($query) use ($workshop) {
-                $query->when($workshop, fn ($q) => $q->where('products.workshop_id', $workshop->id));
+                // Faqat sahifa ishlatadigan ustunlar — aks holda minglab bog'lanishda payload MB'larga yetadi.
+                $query->select('products.id', 'products.name', 'products.unit', 'products.category_id')
+                    ->orderBy('products.name')
+                    ->when($workshop, fn ($q) => $q->where('products.workshop_id', $workshop->id));
             }]);
         }])
+            // Mini app: `make_id` — bitta marka va uning modellari.
+            ->when($request->filled('make_id'), fn ($q) => $q->whereKey($request->integer('make_id')))
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get();
 
+        // Global katalog (superadmin): bitta marka ochilganda — modellarga bog'langan global mahsulotlar ham.
+        if ($request->filled('make_id') && $request->user()->can('global-products.manage')) {
+            $carMakes->load(['carModels.globalProducts' => fn ($q) => $q->select('global_products.id', 'global_products.name', 'global_products.unit')->orderBy('global_products.name')]);
+            $carMakes->each(fn (CarMake $make) => $make->carModels->each(
+                fn (CarModel $model) => $model->globalProducts->each(
+                    fn ($product) => $product->pivot->setHidden(['car_model_id', 'global_product_id', 'created_at', 'updated_at'])
+                )
+            ));
+        }
+
+        $carMakes->each(fn (CarMake $make) => $make->carModels->each(
+            fn (CarModel $model) => $model->products->each(
+                fn (Product $product) => $product->pivot->setHidden(['car_model_id', 'product_id', 'created_at', 'updated_at'])
+            )
+        ));
+
         $products = $workshop
-            ? $workshop->products()->orderBy('name')->get(['id', 'name', 'unit', 'selling_price'])
+            ? $workshop->products()->orderBy('name')->get(['id', 'name', 'unit', 'selling_price', 'category_id'])
+            : [];
+
+        // Bog'langan mahsulotlarni kategoriya bo'yicha guruhlash uchun: id => nom
+        $categories = $workshop
+            ? $workshop->categories()->pluck('name', 'id')
             : [];
 
         return Inertia::render('CarMakes/Index', [
             'carMakes' => $carMakes,
             'products' => $products,
+            'categories' => $categories,
+            'hasWorkshop' => (bool) $workshop,
         ]);
     }
 

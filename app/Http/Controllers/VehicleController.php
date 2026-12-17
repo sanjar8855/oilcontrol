@@ -238,8 +238,8 @@ class VehicleController extends Controller
         $carModel = CarModel::where('name', $vehicle->make)
             ->with(['products' => function ($query) use ($workshop, $user, $vehicle) {
                 $query->where('products.workshop_id', $workshop->id)
-                    ->where('products.is_active', true)
-                    ->where('products.stock_quantity', '>', 0);
+                    ->where('products.is_active', true);
+                // Hozircha qoldiq hisobga olinmaydi — qoldig'i 0 bo'lsa ham tavsiya qilinadi
 
                 // Tavsiyalar ham faqat avtomobil filiali omboridan
                 $branchId = $vehicle->client->branch_id ?? (!$user->canAccessAllBranches() ? $user->branch_id : null);
@@ -261,6 +261,7 @@ class VehicleController extends Controller
                 'id' => $product->id,
                 'name' => $product->name,
                 'unit' => $product->unit,
+                'category_id' => $product->category_id,
                 'selling_price' => $product->getSellingPriceUzs(),
                 'stock_quantity' => $product->stock_quantity,
                 'quantity' => (float) $product->pivot->quantity,

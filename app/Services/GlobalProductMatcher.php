@@ -73,7 +73,8 @@ class GlobalProductMatcher
      */
     public function catalogQuery(?string $search, int|string|null $categoryId = null, int|string|null $brandId = null): Builder
     {
-        $query = GlobalProduct::with(['globalCategory', 'brand'])->where('is_active', true);
+        // XATO brendidagi yozuvlar kompaniyalarga ko'rsatilmaydi va qo'shilmaydi
+        $query = GlobalProduct::with(['globalCategory', 'brand'])->where('is_active', true)->withoutXato();
 
         self::applyFilter($query, 'global_category_id', $categoryId);
         self::applyFilter($query, 'brand_id', $brandId);

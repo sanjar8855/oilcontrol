@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { ArrowLeftRight, BarChart3, Menu, Package, ShieldCheck, Truck, Wrench } from 'lucide-react';
+import { ArrowLeftRight, BarChart3, Menu, Package, ShieldCheck, Users, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ToastContext } from './lib/hooks';
 import { send, setHttpHandlers } from './lib/http';
@@ -121,7 +121,7 @@ export default function StaffApp() {
 
 const TABS: { tab: Tab; label: string; icon: typeof Package }[] = [
     { tab: 'products', label: 'Mahsulotlar', icon: Package },
-    { tab: 'suppliers', label: "Ta'minotchi", icon: Truck },
+    { tab: 'clients', label: 'Mijozlar', icon: Users },
     { tab: 'service', label: 'Xizmat', icon: Wrench },
     { tab: 'reports', label: 'Hisobot', icon: BarChart3 },
     { tab: 'more', label: "Ko'proq", icon: Menu },

@@ -1,4 +1,4 @@
-import { AlertTriangle, BookOpen, FolderInput, FolderTree, MoreHorizontal, Pencil, Plus, Tag, Trash2 } from 'lucide-react';
+import { AlertTriangle, BookOpen, Car, Factory, FolderInput, FolderTree, MoreHorizontal, Pencil, Plus, Tag, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { usePage, usePaged, useToast } from '../../lib/hooks';
 import { firstError, send } from '../../lib/http';
@@ -36,40 +36,135 @@ const count = (n: number) => <span className="text-sm font-semibold text-slate-5
 
 /* ---------- Hub: mahsulotlar, brendlar, kategoriyalar ---------- */
 
+type CarMakesSummary = { carMakes: { id: number; name: string; car_models_count: number; car_models: { id: number; name: string }[] }[] };
+
+/** Har bir so'z matnda bo'lishi kerak: "chev cap" → Chevrolet Captiva. */
+const matcher = (query: string) => {
+    const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return { empty: tokens.length === 0, hit: (text: string) => tokens.every((t) => text.toLowerCase().includes(t)) };
+};
+
+const LIMIT = 8;
+
 export function GlobalCatalog() {
     const nav = useNav();
+    const [query, setQuery] = useState('');
     const state = usePage<CatalogIndex>(route('global-categories.index'));
     const stats = usePage<ProductsIndex>(route('global-products.index'));
+    const cars = usePage<CarMakesSummary>(route('car-makes.index'), { summary: 1 });
     const brandsTotal = state.data ? state.data.brands.length + state.data.emptyBrands.length : undefined;
     const catsTotal = state.data ? state.data.categories.length + state.data.emptyCategories.length : undefined;
 
     return (
         <Screen title="Global katalog" subtitle="Barcha ustaxonalar uchun umumiy">
-            <Section title="Global mahsulotlar">
-                <Row icon={<BookOpen className="size-4" />} title="Barcha mahsulotlar" right={stats.data ? count(stats.data.products.total) : undefined} onClick={() => nav.push('globalProducts', { title: 'Barcha mahsulotlar' })} />
-                {(stats.data?.uncategorizedCount ?? 0) > 0 && (
-                    <Row
-                        icon={<AlertTriangle className="size-4 text-amber-500" />}
-                        title="Kategoriyasiz"
-                        subtitle="Belgilab, kategoriyaga o'tkazing"
-                        right={count(stats.data!.uncategorizedCount)}
-                        onClick={() => nav.push('globalProducts', { category_id: 'none', title: 'Kategoriyasiz' })}
-                    />
-                )}
-                {(stats.data?.unbrandedCount ?? 0) > 0 && (
-                    <Row
-                        icon={<AlertTriangle className="size-4 text-amber-500" />}
-                        title="Brendsiz"
-                        right={count(stats.data!.unbrandedCount)}
-                        onClick={() => nav.push('globalProducts', { brand_id: 'none', title: 'Brendsiz' })}
-                    />
-                )}
-            </Section>
-            <Section>
-                <Row icon={<Tag className="size-4" />} title="Global brendlar" right={brandsTotal !== undefined ? count(brandsTotal) : undefined} onClick={() => nav.push('globalTaxa', { kind: 'brand' })} />
-                <Row icon={<FolderTree className="size-4" />} title="Global kategoriyalar" right={catsTotal !== undefined ? count(catsTotal) : undefined} onClick={() => nav.push('globalTaxa', { kind: 'category' })} />
-            </Section>
+            <SearchBar value={query} onChange={setQuery} placeholder="Brend, kategoriya, mahsulot, mashina…" />
+            {query.trim() ? (
+                <CatalogSearch query={query.trim()} catalog={state.data} cars={cars.data} />
+            ) : (
+                <>
+                    <Section title="Global mahsulotlar">
+                        <Row icon={<BookOpen className="size-4" />} title="Barcha mahsulotlar" right={stats.data ? count(stats.data.products.total) : undefined} onClick={() => nav.push('globalProducts', { title: 'Barcha mahsulotlar' })} />
+                        {(stats.data?.uncategorizedCount ?? 0) > 0 && (
+                            <Row
+                                icon={<AlertTriangle className="size-4 text-amber-500" />}
+                                title="Kategoriyasiz"
+                                subtitle="Belgilab, kategoriyaga o'tkazing"
+                                right={count(stats.data!.uncategorizedCount)}
+                                onClick={() => nav.push('globalProducts', { category_id: 'none', title: 'Kategoriyasiz' })}
+                            />
+                        )}
+                        {(stats.data?.unbrandedCount ?? 0) > 0 && (
+                            <Row
+                                icon={<AlertTriangle className="size-4 text-amber-500" />}
+                                title="Brendsiz"
+                                right={count(stats.data!.unbrandedCount)}
+                                onClick={() => nav.push('globalProducts', { brand_id: 'none', title: 'Brendsiz' })}
+                            />
+                        )}
+                    </Section>
+                    <Section>
+                        <Row icon={<Tag className="size-4" />} title="Global brendlar" right={brandsTotal !== undefined ? count(brandsTotal) : undefined} onClick={() => nav.push('globalTaxa', { kind: 'brand' })} />
+                        <Row icon={<FolderTree className="size-4" />} title="Global kategoriyalar" right={catsTotal !== undefined ? count(catsTotal) : undefined} onClick={() => nav.push('globalTaxa', { kind: 'category' })} />
+                        <Row icon={<Factory className="size-4" />} title="Mashina markalari" subtitle="Modellar, moy/antifriz hajmi, mos mahsulotlar" right={cars.data ? count(cars.data.carMakes.length) : undefined} onClick={() => nav.push('carMakes')} />
+                    </Section>
+                </>
+            )}
         </Screen>
+    );
+}
+
+/** Hub qidiruvi: natijalar 4 bo'limda — brendlar, kategoriyalar, mahsulotlar, mashinalar. */
+function CatalogSearch({ query, catalog, cars }: { query: string; catalog: CatalogIndex | null; cars: CarMakesSummary | null }) {
+    const nav = useNav();
+    const { hit } = matcher(query);
+    const products = usePage<ProductsIndex>(route('global-products.index'), { search: query });
+
+    const brands: Taxon[] = catalog
+        ? [...catalog.brands.map((b) => ({ ...b, count: b.products_count })), ...catalog.emptyBrands.map((b) => ({ ...b, count: 0 }))].filter((t) => hit(t.name))
+        : [];
+    const categories: Taxon[] = catalog
+        ? [...catalog.categories.map((c) => ({ ...c, count: c.global_products_count })), ...catalog.emptyCategories.map((c) => ({ ...c, count: 0 }))].filter((t) => hit(t.name))
+        : [];
+    const makes = cars ? cars.carMakes.filter((m) => hit(m.name)) : [];
+    const models = cars ? cars.carMakes.flatMap((m) => m.car_models.filter((cm) => hit(`${m.name} ${cm.name}`)).map((cm) => ({ ...cm, make: m }))) : [];
+    const productList = products.data?.products;
+
+    const nothing = catalog && cars && productList && brands.length + categories.length + makes.length + models.length + productList.total === 0;
+    if (nothing) return <Empty text="Hech narsa topilmadi" />;
+
+    const more = (n: number, onClick: () => void) =>
+        n > LIMIT && <Row title={<span className="font-semibold text-amber-600">Yana {n - LIMIT} ta…</span>} onClick={onClick} />;
+
+    return (
+        <>
+            <Section title={`Brendlar (${brands.length})`}>
+                {brands.length === 0 && <Row title={<span className="text-slate-500">Topilmadi</span>} />}
+                {brands.slice(0, LIMIT).map((t) => (
+                    <Row key={t.id} icon={<Tag className="size-4" />} title={t.name} right={count(t.count)} onClick={() => nav.push('globalTaxon', { kind: 'brand', item: t })} />
+                ))}
+                {more(brands.length, () => nav.push('globalTaxa', { kind: 'brand' }))}
+            </Section>
+            <Section title={`Kategoriyalar (${categories.length})`}>
+                {categories.length === 0 && <Row title={<span className="text-slate-500">Topilmadi</span>} />}
+                {categories.slice(0, LIMIT).map((t) => (
+                    <Row key={t.id} icon={<FolderTree className="size-4" />} title={t.name} right={count(t.count)} onClick={() => nav.push('globalTaxon', { kind: 'category', item: t })} />
+                ))}
+                {more(categories.length, () => nav.push('globalTaxa', { kind: 'category' }))}
+            </Section>
+            <Section title={`Mahsulotlar${productList ? ` (${productList.total})` : ''}`}>
+                {!productList ? (
+                    <Row title={<span className="text-slate-500">Qidirilmoqda…</span>} />
+                ) : productList.total === 0 ? (
+                    <Row title={<span className="text-slate-500">Topilmadi</span>} />
+                ) : (
+                    <>
+                        {productList.data.slice(0, LIMIT).map((g) => (
+                            <Row
+                                key={g.id}
+                                icon={<BookOpen className="size-4" />}
+                                title={
+                                    <>
+                                        {g.name} {!g.is_active && <Badge tone="red">nofaol</Badge>}
+                                    </>
+                                }
+                                subtitle={[g.global_category?.name ?? 'Kategoriyasiz', g.brand?.name ?? 'Brendsiz'].join(' · ')}
+                                onClick={() => nav.push('globalProducts', { title: g.name, initialSearch: g.name })}
+                            />
+                        ))}
+                        {more(productList.total, () => nav.push('globalProducts', { title: `«${query}»`, initialSearch: query }))}
+                    </>
+                )}
+            </Section>
+            <Section title={`Mashinalar (${makes.length + models.length})`}>
+                {makes.length + models.length === 0 && <Row title={<span className="text-slate-500">Topilmadi</span>} />}
+                {makes.slice(0, LIMIT).map((m) => (
+                    <Row key={`mk${m.id}`} icon={<Factory className="size-4" />} title={m.name} right={m.car_models_count} rightSub="model" onClick={() => nav.push('carMakeModels', { make_id: m.id, title: m.name })} />
+                ))}
+                {models.slice(0, Math.max(0, LIMIT * 2 - Math.min(makes.length, LIMIT))).map((cm) => (
+                    <Row key={`md${cm.id}`} icon={<Car className="size-4" />} title={cm.name} subtitle={cm.make.name} onClick={() => nav.push('carModelShow', { make_id: cm.make.id, model_id: cm.id })} />
+                ))}
+            </Section>
+        </>
     );
 }
 
@@ -221,7 +316,7 @@ export function GlobalTaxon({ kind, item }: { kind: Kind; item: Taxon }) {
 /** Brend / kategoriya ichiga yangi global mahsulot (o'sha brend/kategoriya oldindan tanlangan). */
 function NewGlobalProductSheet({ kind, taxon, onClose, onSaved }: { kind: Kind; taxon: Taxon; onClose: () => void; onSaved: () => void }) {
     const toast = useToast();
-    const [data, setData] = useState({ name: '', sku: '', barcode: '', unit: 'dona', description: '' });
+    const [data, setData] = useState({ name: '', sku: '', barcode: '', unit: 'litr', description: '' });
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
     const set = (k: keyof typeof data) => (e: { target: { value: string } }) => setData((d) => ({ ...d, [k]: e.target.value }));
@@ -321,6 +416,7 @@ export function GlobalProducts({
     action,
     onCount,
     refresh,
+    initialSearch = '',
     children,
 }: {
     category_id?: number | 'none';
@@ -331,10 +427,12 @@ export function GlobalProducts({
     onCount?: (n: number) => void;
     /** O'zgarsa — ro'yxat qayta yuklanadi (masalan, yangi mahsulot qo'shilgach). */
     refresh?: number;
+    /** Hub qidiruvidan kelganda — qidiruv maydoni oldindan to'ldiriladi. */
+    initialSearch?: string;
     children?: ReactNode;
 }) {
     const toast = useToast();
-    const [search, setSearch] = useState('');
+    const [search, setSearch] = useState(initialSearch);
     const [picked, setPicked] = useState<Set<number>>(new Set());
     const [sheet, setSheet] = useState(false);
     const params: Record<string, unknown> = {};

@@ -18,9 +18,11 @@ class GlobalCategoryController extends Controller
     public function index(): Response
     {
         // Mahsuloti yo'q kategoriyalar ro'yxatda ko'rinmaydi (lekin o'chirilmaydi —
-        // mahsulot qo'shish formasida tanlash mumkin).
-        $categories = GlobalCategory::withCount('globalProducts')
-            ->has('globalProducts')
+        // mahsulot qo'shish formasida tanlash mumkin). XATO brendidagi mahsulotlar
+        // sanalmaydi: ular faqat XATO brendining o'zida ko'rinadi.
+        $notXato = fn ($q) => $q->withoutXato();
+        $categories = GlobalCategory::withCount(['globalProducts' => $notXato])
+            ->whereHas('globalProducts', $notXato)
             ->orderByDesc('global_products_count')
             ->orderBy('name')
             ->get();
@@ -35,7 +37,7 @@ class GlobalCategoryController extends Controller
             'categories' => $categories,
             'brands' => $brands,
             // Mahsuloti yo'q kategoriya/brendlar (mini app'da nomini tahrirlash uchun)
-            'emptyCategories' => GlobalCategory::doesntHave('globalProducts')->orderBy('name')->get(['id', 'name', 'is_active']),
+            'emptyCategories' => GlobalCategory::whereDoesntHave('globalProducts', $notXato)->orderBy('name')->get(['id', 'name', 'is_active']),
             'emptyBrands' => Brand::doesntHave('globalProducts')->orderBy('name')->get(['id', 'name', 'is_active']),
         ]);
     }

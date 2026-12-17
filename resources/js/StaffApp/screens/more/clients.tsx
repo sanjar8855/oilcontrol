@@ -1,10 +1,12 @@
-import { Car, Pencil, Plus, Send, Trash2, Users } from 'lucide-react';
+import { Car, Check, Copy, Pencil, Plus, RefreshCw, Send, Trash2, Users } from 'lucide-react';
 import { useState } from 'react';
+import QrCode from '@/Components/QrCode';
 import { formatDate, formatMoney, num } from '@/lib/format';
 import type { Client } from '@/types';
 import { str } from '../../form';
-import { useAction, usePage, usePaged } from '../../lib/hooks';
+import { useAction, usePage, usePaged, useToast } from '../../lib/hooks';
 import { useNav } from '../../lib/nav';
+import { useCan } from '../../lib/session';
 import { confirmAsk, tg } from '../../lib/telegram';
 import { Badge, Button, Empty, Gate, IconButton, Info, LoadMore, Row, Screen, SearchBar, Section } from '../../ui';
 import FormScreen from '../FormScreen';
@@ -57,8 +59,27 @@ export function Clients() {
 
 export function ClientShow({ id }: { id: number }) {
     const nav = useNav();
+    const can = useCan();
     const action = useAction();
+    const toast = useToast();
+    const [copied, setCopied] = useState(false);
     const state = usePage<{ client: Client; telegramBotUsername: string | null }>(route('clients.show', id));
+
+    const copyLink = async (link: string) => {
+        try {
+            await navigator.clipboard.writeText(link);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 2000);
+        } catch {
+            toast.show("Nusxalab bo'lmadi", 'error');
+        }
+    };
+    const regenerate = async () => {
+        if (await confirmAsk('Yangi havola yaratilsinmi? Eski QR/havola ishlamay qoladi.')) {
+            await action('post', route('clients.telegram-regenerate-link', id), undefined, 'stay');
+            state.reload();
+        }
+    };
 
     const remove = async () => {
         if (await confirmAsk("Mijozni barcha mashinalari bilan o'chirmoqchimisiz?")) await action('delete', route('clients.destroy', id));
@@ -107,18 +128,32 @@ export function ClientShow({ id }: { id: number }) {
                                 </Button>
                             ) : (
                                 link && (
-                                    <Button
-                                        variant="secondary"
-                                        icon={<Send className="size-4" />}
-                                        onClick={() => {
-                                            const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('Servis eslatmalarini olish uchun bosing')}`;
-                                            // Brauzer/PWA'da ham Telegram'ning ulashish oynasi ochiladi
-                                            if (tg?.openLink) tg.openLink(share);
-                                            else window.open(share, '_blank');
-                                        }}
-                                    >
-                                        Mijozga ulanish havolasini yuborish
-                                    </Button>
+                                    <Section title="Telegram botga ulash">
+                                        <div className="flex flex-col items-center gap-3 p-4 text-center">
+                                            <QrCode value={link} size={220} />
+                                            <p className="text-xs text-slate-500">Mijoz telefon kamerasi bilan QR-kodni skanerlaydi va Start bosadi — avtomatik ulanadi.</p>
+                                            <div className="grid w-full gap-2">
+                                                <Button
+                                                    variant="secondary"
+                                                    icon={<Send className="size-4" />}
+                                                    onClick={() => {
+                                                        const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('Servis eslatmalarini olish uchun bosing')}`;
+                                                        // Brauzer/PWA'da ham Telegram'ning ulashish oynasi ochiladi
+                                                        if (tg?.openLink) tg.openLink(share);
+                                                        else window.open(share, '_blank');
+                                                    }}
+                                                >
+                                                    Havolani mijozga yuborish
+                                                </Button>
+                                                <Button variant="ghost" icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />} onClick={() => copyLink(link)}>
+                                                    {copied ? 'Nusxalandi' : 'Havolani nusxalash'}
+                                                </Button>
+                                            </div>
+                                            <button type="button" onClick={regenerate} className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+                                                <RefreshCw className="size-3.5" /> Yangi havola yaratish
+                                            </button>
+                                        </div>
+                                    </Section>
                                 )
                             )}
 
@@ -132,14 +167,32 @@ export function ClientShow({ id }: { id: number }) {
                             >
                                 {(c.vehicles ?? []).length === 0 && <Row title="Mashina yo'q" />}
                                 {(c.vehicles ?? []).map((v) => (
-                                    <Row
-                                        key={v.id}
-                                        icon={<Car className="size-4" />}
-                                        title={`${v.make} ${v.model ?? ''}`}
-                                        subtitle={v.plate_number ?? undefined}
-                                        rightSub={`${v.service_logs?.length ?? 0} servis`}
-                                        onClick={() => nav.push('vehicleShow', { id: v.id })}
-                                    />
+                                    <div key={v.id} className="flex items-center gap-2 pr-3">
+                                        <button
+                                            type="button"
+                                            onClick={() => nav.push('vehicleShow', { id: v.id })}
+                                            className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 text-left active:bg-slate-50 dark:active:bg-slate-800/60"
+                                        >
+                                            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                                <Car className="size-4" />
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block truncate text-[15px] font-medium">{`${v.make} ${v.model ?? ''}`}</span>
+                                                <span className="block truncate text-xs text-slate-500">
+                                                    {[v.plate_number, `${v.service_logs?.length ?? 0} servis`].filter(Boolean).join(' · ')}
+                                                </span>
+                                            </span>
+                                        </button>
+                                        {can('service-logs.manage') && (
+                                            <button
+                                                type="button"
+                                                onClick={() => nav.push('newService', { vehicleId: v.id })}
+                                                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-500 px-3 py-2 text-sm font-semibold text-slate-950 active:scale-95"
+                                            >
+                                                <Plus className="size-4" /> Servis
+                                            </button>
+                                        )}
+                                    </div>
                                 ))}
                             </Section>
                         </>

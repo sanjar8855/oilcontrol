@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 
-export type Tab = 'products' | 'suppliers' | 'service' | 'reports' | 'more';
+export type Tab = 'products' | 'clients' | 'service' | 'reports' | 'more';
 
 export interface Entry {
     key: number;
@@ -12,7 +12,7 @@ export interface Entry {
 
 export const ROOTS: Record<Tab, string> = {
     products: 'products',
-    suppliers: 'suppliers',
+    clients: 'clients',
     service: 'serviceHome',
     reports: 'reports',
     more: 'more',
@@ -33,6 +33,8 @@ export interface Nav {
     popTo: (name: string, params?: Record<string, unknown>) => boolean;
     setTab: (tab: Tab) => void;
     reset: (tab?: Tab) => void;
+    /** Joriy ekran ma'lumotini qayta yuklaydi (forma holati saqlanadi). */
+    refresh: () => void;
 }
 
 const NavContext = createContext<Nav | null>(null);
@@ -79,6 +81,7 @@ export function NavProvider({ children }: { children: ReactNode }) {
                         : { ...s, tab, stacks: { ...s.stacks, [tab]: bumpTop(s.stacks[tab]) } },
                 ),
             reset: (tab) => setState((s) => ({ tab: tab ?? s.tab, stacks: initialStacks() })),
+            refresh: () => setState((s) => ({ ...s, stacks: { ...s.stacks, [s.tab]: bumpTop(s.stacks[s.tab]) } })),
         }),
         [state, update],
     );

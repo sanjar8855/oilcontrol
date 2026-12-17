@@ -77,10 +77,10 @@ class ServiceLogController extends Controller
                 ];
             });
 
-        // Mahsulotlar ro'yxati (faqat aktiv va omborda bor) - branch filtered
+        // Mahsulotlar ro'yxati (faqat aktiv) - branch filtered.
+        // Hozircha qoldiq hisobga olinmaydi: qoldig'i 0 bo'lsa ham sotish mumkin.
         $productsQuery = $workshop->products()
-            ->where('is_active', true)
-            ->where('stock_quantity', '>', 0);
+            ->where('is_active', true);
 
         // Branch filtering for products
         if (!$user->canAccessAllBranches()) {
@@ -88,10 +88,22 @@ class ServiceLogController extends Controller
         }
 
         $products = $productsQuery
-            ->select('id', 'branch_id', 'name', 'selling_price', 'selling_price_uzs', 'selling_price_usd', 'currency', 'exchange_rate', 'stock_quantity', 'unit')
+            ->select('id', 'branch_id', 'category_id', 'global_product_id', 'name', 'selling_price', 'selling_price_uzs', 'selling_price_usd', 'currency', 'exchange_rate', 'stock_quantity', 'unit')
             ->orderBy('name')
             ->get();
-        $products->each(fn ($product) => $product->selling_price = $product->getSellingPriceUzs());
+        // Yopishqoqlik (0W-20, 5W-30 ...) global katalogdan — mini appda moylarni filtrlash uchun
+        $viscosities = \App\Models\GlobalProduct::whereIn('id', $products->pluck('global_product_id')->filter())
+            ->whereNotNull('viscosity')
+            ->pluck('viscosity', 'id');
+        $products->each(function ($product) use ($viscosities) {
+            $product->selling_price = $product->getSellingPriceUzs();
+            $product->viscosity = $viscosities[$product->global_product_id] ?? null;
+        });
+
+        // Mahsulot tanlashda kategoriya bo'yicha guruhlash uchun (mini app)
+        $categories = \App\Models\Category::whereIn('id', $products->pluck('category_id')->filter()->unique())
+            ->orderBy('name')
+            ->get(['id', 'name']);
 
         // Agar query parametrda vehicle_id berilgan bo'lsa
         $selectedVehicleId = $request->query('vehicle_id');
@@ -99,6 +111,7 @@ class ServiceLogController extends Controller
         return Inertia::render('ServiceLogs/Create', [
             'vehicles' => $vehicles,
             'products' => $products,
+            'categories' => $categories,
             'selectedVehicleId' => $selectedVehicleId,
         ]);
     }
@@ -212,7 +225,10 @@ class ServiceLogController extends Controller
                     $totalProductsCost += $totalPrice;
 
                     // FIFO orqali omborda miqdorni kamaytirish
-                    if ($product->track_inventory && $product->stock_quantity >= $productData['quantity']) {
+                    if ($product->track_inventory && $product->stock_quantity < $productData['quantity']) {
+                        // Qoldiq yetmasa ham sotamiz: qoldiq manfiyga tushadi, keyingi kirim bilan to'g'rilanadi
+                        $product->decrement('stock_quantity', $productData['quantity']);
+                    } elseif ($product->track_inventory) {
                         try {
                             $stockService->recordOutgoing(
                                 productId: $product->id,

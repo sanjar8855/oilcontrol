@@ -110,6 +110,7 @@ class CarModelSeeder extends Seeder
             'GS3 Emzoom' => [4.0, 6.5, 7.0],
             'Emkoo' => [4.5, 7.0, 7.5],
             'GS8' => [5.0, 8.0, 8.5],
+            'M6' => [4.5, 7.0, 7.5],      // 1.5T (Emkoo bilan bir xil dvigatel)
             'M8' => [5.0, 8.0, 8.5],
             'Aion S' => [null, 6.0, 7.0],
             'Aion Y Plus' => [null, 6.0, 7.0],
@@ -257,6 +258,13 @@ class CarModelSeeder extends Seeder
             'L8' => [4.3, 10.0, 11.0],
             'L9' => [4.3, 10.0, 11.0],
             'MEGA' => [null, 11.0, 12.0],
+        ],
+        // Voyah Free: EVR (2021–2023) va Free 318 (2024+) — 1.5T range-extender, servis kitobi bo'yicha
+        // 4 L 5W-30 API SN+; antifriz (etilenglikol, ≤ −40 °C) hajmi rasmiy manbada yo'q — taxminiy.
+        'Voyah' => [
+            'Free EVR' => [4.0, 8.0, 10.0],
+            'Free 318' => [4.0, 8.0, 10.0],
+            'Free EV' => [null, 8.0, 10.0],
         ],
     ];
 

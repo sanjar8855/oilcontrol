@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, Loader2, Lock, Search, WifiOff, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Loader2, Lock, RotateCw, Search, WifiOff, X } from 'lucide-react';
 import { useEffect, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { cx } from '@/Components/ui';
 import type { PageState } from './lib/hooks';
@@ -11,6 +11,12 @@ export { cx };
 export function Screen({ title, subtitle, action, children, footer }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode; children: ReactNode; footer?: ReactNode }) {
     const nav = useNav();
     const canBack = nav.stacks[nav.tab].length > 1;
+    const [spinning, setSpinning] = useState(false);
+    const refresh = () => {
+        nav.refresh();
+        setSpinning(true);
+        window.setTimeout(() => setSpinning(false), 700);
+    };
 
     return (
         <div className="min-h-full">
@@ -26,7 +32,10 @@ export function Screen({ title, subtitle, action, children, footer }: { title: R
                     <h1 className="truncate text-[17px] leading-tight font-bold">{title}</h1>
                     {subtitle && <p className="truncate text-xs text-slate-500">{subtitle}</p>}
                 </div>
-                {action && <div className="flex shrink-0 items-center gap-1 pr-1">{action}</div>}
+                {action && <div className="flex shrink-0 items-center gap-1">{action}</div>}
+                <button type="button" onClick={refresh} className="mr-1 shrink-0 rounded-full p-2 text-slate-500 active:bg-slate-100 dark:active:bg-slate-800" aria-label="Yangilash">
+                    <RotateCw className={cx('size-5', spinning && 'animate-spin')} />
+                </button>
             </header>
             <div className="space-y-4 px-4 pt-4 pb-6">{children}</div>
             {footer && (

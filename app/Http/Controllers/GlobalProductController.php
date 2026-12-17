@@ -39,6 +39,12 @@ class GlobalProductController extends Controller
         GlobalProductMatcher::applyFilter($query, 'global_category_id', $request->input('category_id'));
         GlobalProductMatcher::applyFilter($query, 'brand_id', $request->input('brand_id'));
 
+        // Kategoriya ochilganda XATO brendidagi mahsulotlar ko'rinmaydi (XATO brendini
+        // ochganda esa — ko'rinadi). Kerak bo'lsa haqiqiy brendga o'tkaziladi.
+        if ($request->filled('category_id') && ! $request->filled('brand_id')) {
+            $query->withoutXato();
+        }
+
         if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
@@ -52,9 +58,10 @@ class GlobalProductController extends Controller
         $perPage = $focused ? max(1, (clone $query)->count()) : 30;
         $products = $query->orderBy('name')->paginate($perPage)->withQueryString();
         // Faqat mahsuloti bor kategoriyalar (+ hozir tanlangani, bo'sh bo'lsa ham).
-        $categories = GlobalCategory::withCount(['globalProducts as products_count'])
-            ->where(function ($q) use ($request) {
-                $q->has('globalProducts');
+        $notXato = fn ($q) => $q->withoutXato();
+        $categories = GlobalCategory::withCount(['globalProducts as products_count' => $notXato])
+            ->where(function ($q) use ($request, $notXato) {
+                $q->whereHas('globalProducts', $notXato);
                 if (is_numeric($request->input('category_id'))) {
                     $q->orWhere('id', $request->category_id);
                 }
@@ -77,7 +84,7 @@ class GlobalProductController extends Controller
             'categories' => $categories,
             'brands' => $brands,
             'filters' => $request->only(['category_id', 'brand_id', 'search']),
-            'uncategorizedCount' => GlobalProduct::whereNull('global_category_id')->count(),
+            'uncategorizedCount' => GlobalProduct::whereNull('global_category_id')->withoutXato()->count(),
             'unbrandedCount' => GlobalProduct::whereNull('brand_id')->count(),
             // Ommaviy o'tkazish uchun — bo'sh kategoriya/brendlar ham
             'categoryOptions' => GlobalCategory::orderBy('name')->get(['id', 'name']),
@@ -206,7 +213,10 @@ class GlobalProductController extends Controller
         $validated['global_category_id'] = $this->resolveCategoryId($validated['category_name'] ?? null);
         unset($validated['category_name']);
 
+        $old = $globalProduct->only(['name', 'unit', 'sku', 'barcode', 'global_category_id']);
         $globalProduct->update($validated);
+        // Kompaniyalardagi nusxalar ham yangilanadi (kompaniya o'zi o'zgartirmagan maydonlar)
+        app(\App\Services\GlobalProductSync::class)->pushChanges($globalProduct, $old);
 
         return redirect()->route('global-products.index')
             ->with('success', 'Mahsulot ma\'lumotlari yangilandi!');

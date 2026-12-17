@@ -19,6 +19,8 @@ export interface FieldDef<T> {
     empty?: string;
     /** Berilsa — ro'yxatdan tanlash + "qo'lda yozish" varianti. */
     suggestions?: string[];
+    /** select uchun: oddiy ro'yxat o'rniga yozib qidiriladigan tanlov (Select2). */
+    searchable?: boolean;
 }
 
 /** Deklarativ forma maydonlari — oddiy CRUD formalari uchun. */
@@ -47,6 +49,15 @@ export function Fields<T extends Record<string, unknown>>({ form, fields }: { fo
                         <Field key={f.name} label={f.label} error={error} hint={f.hint} required={f.required}>
                             {type === 'textarea' ? (
                                 <Textarea {...common} />
+                            ) : type === 'select' && f.searchable ? (
+                                <SearchSelect
+                                    value={String(value ?? '')}
+                                    options={(f.options ?? []).map(([v, l]) => ({ value: String(v), label: l }))}
+                                    placeholder={f.empty ?? f.placeholder}
+                                    allowCreate={false}
+                                    invalid={!!error}
+                                    onChange={(v) => form.set(f.name, v as T[typeof f.name])}
+                                />
                             ) : type === 'select' ? (
                                 <Select {...common}>
                                     {f.empty !== undefined && <option value="">{f.empty}</option>}

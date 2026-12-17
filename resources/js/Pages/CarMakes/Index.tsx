@@ -1,5 +1,5 @@
 import { router, useForm, usePage } from '@inertiajs/react';
-import { ChevronDown, Droplets, Pencil, Plus, Snowflake, Trash2, X } from 'lucide-react';
+import { ChevronDown, Droplets, Eye, EyeOff, Package, Pencil, Plus, Snowflake, Trash2, X } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Badge, Button, Card, cx, EmptyState, Field, Input, Modal, PageHeader, Select } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
@@ -10,7 +10,29 @@ interface LinkedProduct {
     id: number;
     name: string;
     unit: string;
+    category_id: number | null;
     pivot: { quantity: Num };
+}
+
+interface OptionProduct {
+    id: number;
+    name: string;
+    unit: string;
+    category_id: number | null;
+}
+
+type Categories = Record<number, string>;
+
+const NO_CATEGORY = 'Kategoriyasiz';
+
+/** Mahsulotlarni kategoriya nomi bo'yicha guruhlaydi (kategoriyalar alifbo tartibida, kategoriyasizlar oxirida). */
+function groupByCategory<T extends { category_id: number | null }>(items: T[], categories: Categories): [string, T[]][] {
+    const groups = new Map<string, T[]>();
+    for (const item of items) {
+        const name = (item.category_id !== null && categories[item.category_id]) || NO_CATEGORY;
+        groups.set(name, [...(groups.get(name) ?? []), item]);
+    }
+    return [...groups.entries()].sort(([a], [b]) => (a === NO_CATEGORY ? 1 : b === NO_CATEGORY ? -1 : a.localeCompare(b)));
 }
 
 interface CarModel {
@@ -33,10 +55,19 @@ const opts = { preserveScroll: true, preserveState: true };
 const str = (v: Num | null) => (v === null || v === undefined ? '' : String(num(v)));
 
 /** Avtomobil markalari → modellar (moy/antifriz hajmi) → tavsiya etilgan mahsulotlar. */
-export default function CarMakesIndex({ carMakes, products }: { carMakes: CarMake[]; products: { id: number; name: string; unit: string }[] }) {
+export default function CarMakesIndex({ carMakes, products, categories: rawCategories }: { carMakes: CarMake[]; products: OptionProduct[]; categories?: Categories | [] }) {
+    // Bo'sh bo'lsa server [] yuboradi
+    const categories: Categories = Array.isArray(rawCategories) ? {} : (rawCategories ?? {});
     const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('search') ?? '');
     const [open, setOpen] = useState<Record<number, boolean>>({});
     const [makeModal, setMakeModal] = useState<CarMake | 'new' | null>(null);
+    // Mahsulotlar standart yashirin — model qidirish oson bo'lishi uchun; tanlov brauzerda saqlanadi
+    const [showProducts, setShowProducts] = useState(() => localStorage.getItem('carMakes.showProducts') === '1');
+    const toggleProducts = () =>
+        setShowProducts((v) => {
+            localStorage.setItem('carMakes.showProducts', v ? '0' : '1');
+            return !v;
+        });
 
     // Qidiruv mijoz tomonida (barcha markalar sahifada bor)
     const filtered = useMemo(() => {
@@ -52,7 +83,15 @@ export default function CarMakesIndex({ carMakes, products }: { carMakes: CarMak
     }, [carMakes, query]);
 
     return (
-        <AppLayout title="Avto markalari">
+        <AppLayout
+            title="Avto markalari"
+            titleActions={
+                // Sarlavha yonida — topish oson; tepa panel sticky, model topilgach yuqoriga qaytmasdan yoqib/o'chirish mumkin
+                <Button size="sm" variant={showProducts ? 'dark' : 'secondary'} icon={showProducts ? <Eye className="size-4" /> : <EyeOff className="size-4" />} onClick={toggleProducts} title="Bog'langan mahsulotlarni ko'rsatish/yashirish">
+                    <span className="hidden sm:inline">Mahsulotlar: {showProducts ? "ko'rinadi" : 'yashirin'}</span>
+                </Button>
+            }
+        >
             <PageHeader
                 title="Avtomobil markalari va modellari"
                 description="Model uchun moy va antifriz hajmi hamda tavsiya mahsulotlari — kassada avtomatik taklif qilinadi"
@@ -104,7 +143,7 @@ export default function CarMakesIndex({ carMakes, products }: { carMakes: CarMak
                                 {isOpen && (
                                     <div className="space-y-3 border-t border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
                                         {make.car_models.map((model) => (
-                                            <ModelRow key={model.id} model={model} products={products} />
+                                            <ModelRow key={model.id} model={model} products={products} categories={categories} showProducts={showProducts} />
                                         ))}
                                         <NewModelForm makeId={make.id} />
                                     </div>
@@ -122,9 +161,7 @@ export default function CarMakesIndex({ carMakes, products }: { carMakes: CarMak
 
 function LocalSearch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
     // Barcha markalar bitta sahifada keladi — server so'rovisiz lokal filtr yetarli
-    return (
-        <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder="Marka yoki model nomi…" className="h-9 w-full sm:w-72" type="search" />
-    );
+    return <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder="Marka yoki model nomi…" className="h-9 w-full sm:w-72" type="search" />;
 }
 
 function Specs({ model }: { model: CarModel }) {
@@ -146,7 +183,7 @@ function Specs({ model }: { model: CarModel }) {
     );
 }
 
-function ModelRow({ model, products }: { model: CarModel; products: { id: number; name: string; unit: string }[] }) {
+function ModelRow({ model, products, categories, showProducts }: { model: CarModel; products: OptionProduct[]; categories: Categories; showProducts: boolean }) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState({
         name: model.name,
@@ -157,6 +194,8 @@ function ModelRow({ model, products }: { model: CarModel; products: { id: number
     const [link, setLink] = useState({ product_id: '', quantity: model.oil_capacity_liters ? str(model.oil_capacity_liters) : '1' });
     const errors = usePage().props.errors;
     const linkedIds = new Set(model.products.map((p) => p.id));
+    const linkedGroups = useMemo(() => groupByCategory(model.products, categories), [model.products, categories]);
+    const optionGroups = useMemo(() => groupByCategory(products.filter((p) => !linkedIds.has(p.id)), categories), [products, model.products, categories]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const save = (e: FormEvent) => {
         e.preventDefault();
@@ -196,6 +235,12 @@ function ModelRow({ model, products }: { model: CarModel; products: { id: number
                     <div className="flex flex-wrap items-center gap-3">
                         <span className="font-semibold">{model.name}</span>
                         <Specs model={model} />
+                        {!showProducts && model.products.length > 0 && (
+                            <span className="inline-flex items-center gap-1 text-[11px] text-slate-400" title="Bog'langan mahsulotlar">
+                                <Package className="size-3" />
+                                {model.products.length}
+                            </span>
+                        )}
                     </div>
                     <div className="flex gap-1">
                         <button type="button" onClick={() => setEditing(true)} className="rounded p-1.5 text-slate-400 hover:text-slate-700" title="Tahrirlash">
@@ -213,35 +258,50 @@ function ModelRow({ model, products }: { model: CarModel; products: { id: number
                 </div>
             )}
 
-            <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                {model.products.map((product) => (
-                    <span key={product.id} className="inline-flex items-center gap-1 rounded-md bg-slate-100 py-0.5 pr-1 pl-2 text-[11px] font-semibold dark:bg-slate-800">
-                        <button type="button" onClick={() => updateQty(product)} className="hover:text-amber-600" title="Miqdorni o'zgartirish">
-                            {product.name} · {formatNumber(product.pivot.quantity, 2)} {product.unit}
-                        </button>
-                        <button type="button" onClick={() => router.delete(route('car-makes.models.products.detach', [model.id, product.id]), opts)} className="rounded p-0.5 text-slate-400 hover:text-red-600" aria-label="Uzish">
-                            <X className="size-3" />
-                        </button>
-                    </span>
-                ))}
-            </div>
+            {showProducts && linkedGroups.length > 0 && (
+                <div className="mt-3 space-y-2">
+                    {linkedGroups.map(([category, items]) => (
+                        <div key={category} className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-3">
+                            <div className="shrink-0 pt-0.5 text-[11px] font-bold tracking-wide text-slate-500 uppercase sm:w-44">
+                                {category} <span className="font-mono font-normal text-slate-400">({items.length})</span>
+                            </div>
+                            <div className="flex flex-1 flex-wrap items-center gap-1.5">
+                                {items.map((product) => (
+                                    <span key={product.id} className="inline-flex items-center gap-1 rounded-md bg-slate-100 py-0.5 pr-1 pl-2 text-[11px] font-semibold dark:bg-slate-800">
+                                        <button type="button" onClick={() => updateQty(product)} className="hover:text-amber-600" title="Miqdorni o'zgartirish">
+                                            {product.name} · {formatNumber(product.pivot.quantity, 2)} {product.unit}
+                                        </button>
+                                        <button type="button" onClick={() => router.delete(route('car-makes.models.products.detach', [model.id, product.id]), opts)} className="rounded p-0.5 text-slate-400 hover:text-red-600" aria-label="Uzish">
+                                            <X className="size-3" />
+                                        </button>
+                                    </span>
+                                ))}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
 
-            <form onSubmit={attach} className="mt-3 flex flex-wrap gap-2">
-                <Select value={link.product_id} onChange={(e) => setLink({ ...link, product_id: e.target.value })} className="h-8 min-w-56 flex-1 text-xs">
-                    <option value="">+ Tavsiya mahsulot bog'lash…</option>
-                    {products
-                        .filter((p) => !linkedIds.has(p.id))
-                        .map((p) => (
-                            <option key={p.id} value={p.id}>
-                                {p.name} ({p.unit})
-                            </option>
+            {showProducts && (
+                <form onSubmit={attach} className="mt-3 flex flex-wrap gap-2">
+                    <Select value={link.product_id} onChange={(e) => setLink({ ...link, product_id: e.target.value })} className="h-8 min-w-56 flex-1 text-xs">
+                        <option value="">+ Tavsiya mahsulot bog'lash…</option>
+                        {optionGroups.map(([category, items]) => (
+                            <optgroup key={category} label={category}>
+                                {items.map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                        {p.name} ({p.unit})
+                                    </option>
+                                ))}
+                            </optgroup>
                         ))}
-                </Select>
-                <Input type="number" step="0.01" min={0.01} value={link.quantity} onChange={(e) => setLink({ ...link, quantity: e.target.value })} className="h-8 w-24 font-mono text-xs" aria-label="Miqdor" />
-                <Button type="submit" size="sm" variant="dark" disabled={!link.product_id}>
-                    Bog'lash
-                </Button>
-            </form>
+                    </Select>
+                    <Input type="number" step="0.01" min={0.01} value={link.quantity} onChange={(e) => setLink({ ...link, quantity: e.target.value })} className="h-8 w-24 font-mono text-xs" aria-label="Miqdor" />
+                    <Button type="submit" size="sm" variant="dark" disabled={!link.product_id}>
+                        Bog'lash
+                    </Button>
+                </form>
+            )}
             {errors.quantity && <p className="mt-1 text-xs text-red-600">{errors.quantity}</p>}
         </div>
     );

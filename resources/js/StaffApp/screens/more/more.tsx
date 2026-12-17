@@ -1,14 +1,14 @@
-import { Banknote, Building2, Car, CreditCard, Factory, Globe, KeyRound, Library, LogOut, Monitor, Pencil, Plus, Trash2, UserCircle2, Users, Wallet } from 'lucide-react';
+import { Banknote, Building2, Car, CreditCard, Factory, Globe, KeyRound, Library, LogOut, Monitor, Pencil, Plus, Trash2, Truck, UserCircle2, Users, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { EMPLOYMENT_LABELS, formatDate, formatMoney, PAYMENT_METHOD_LABELS, ROLE_LABELS, today } from '@/lib/format';
 import type { Expense, Salary, User } from '@/types';
 import { str } from '../../form';
-import { useAction, useAfterSave, useForm, usePage, usePaged, useToast } from '../../lib/hooks';
-import { send } from '../../lib/http';
+import { useAction, useForm, usePage, usePaged, useToast } from '../../lib/hooks';
+import { send, type SendResult } from '../../lib/http';
 import { useNav } from '../../lib/nav';
 import { useCan, useSession } from '../../lib/session';
-import { confirmAsk, inTelegram } from '../../lib/telegram';
-import { Badge, Button, Empty, Field, Gate, IconButton, Info, Input, LoadMore, Row, Screen, Section, Segmented, Sheet, Stat } from '../../ui';
+import { confirmAsk, haptic, inTelegram } from '../../lib/telegram';
+import { Badge, Button, Empty, Field, Gate, IconButton, Info, Input, LoadMore, Row, Screen, SearchBar, Section, Segmented, Sheet, Stat } from '../../ui';
 import FormScreen from '../FormScreen';
 import { PAYMENT_METHODS } from '../common';
 
@@ -22,7 +22,7 @@ export function More() {
     const { session, logout } = useSession();
 
     const items: [string, string, typeof Users, string][] = [
-        ['clients', 'Mijozlar', Users, 'clients.manage'],
+        ['suppliers', "Ta'minotchilar", Truck, 'suppliers.manage'],
         ['vehicles', 'Mashinalar', Car, 'vehicles.manage'],
         ['payments', "To'lovlar va nasiya", CreditCard, 'payments.manage'],
         ['expenses', 'Xarajatlar', Wallet, 'expenses.manage'],
@@ -32,7 +32,8 @@ export function More() {
         ['carMakes', 'Mashina modellari', Factory, 'car-makes.manage'],
         ['globalCatalog', 'Global katalog', Library, 'global-products.manage'],
     ];
-    const allowed = items.filter(([, , , perm]) => can(perm));
+    // Global katalog ochiq bo'lsa, mashina markalari o'sha yerda (5-bo'lim) — bu yerda takrorlanmaydi.
+    const allowed = items.filter(([name, , , perm]) => can(perm) && !(name === 'carMakes' && can('global-products.manage')));
 
     const out = async () => {
         if (await confirmAsk(inTelegram ? "Ilovadan chiqasizmi? Telegram xabarnomalari kelishda davom etadi." : "Akkauntdan chiqasizmi?")) await logout();
@@ -545,120 +546,580 @@ export function BranchForm({ id }: { id?: number }) {
 
 /* ---------- Mashina modellari ---------- */
 
-type CarModel = { id: number; car_make_id: number; name: string; oil_capacity_liters: string | null; antifreeze_capacity_min_liters: string | null; antifreeze_capacity_max_liters: string | null };
+type LinkedProduct = { id: number; name: string; unit: string; pivot: { quantity: string } };
+type CarModel = {
+    id: number;
+    car_make_id: number;
+    name: string;
+    oil_capacity_liters: string | null;
+    antifreeze_capacity_min_liters: string | null;
+    antifreeze_capacity_max_liters: string | null;
+    products: LinkedProduct[];
+    /** Faqat global katalog huquqi bo'lsa (superadmin) keladi. */
+    global_products?: LinkedProduct[];
+};
 type CarMake = { id: number; name: string; sort_order: number; car_models: CarModel[] };
+type CarMakeSummary = { id: number; name: string; sort_order: number; car_models_count: number; car_models: { id: number; name: string }[] };
+type WorkshopProduct = { id: number; name: string; unit: string };
+type CarMakesPage<M> = { carMakes: M[]; products: WorkshopProduct[]; hasWorkshop: boolean };
 
+const numOrNull = (v: string | undefined) => (v === undefined || v === '' ? null : Number(String(v).replace(',', '.')));
+
+/**
+ * Bu ekranlarda server har doim /car-makes'ga redirect qiladi — umumiy useAfterSave
+ * bizni markalar ro'yxatiga qaytarib yuborardi, shuning uchun joyida qolib faqat xabar ko'rsatamiz.
+ */
+function useStay() {
+    const toast = useToast();
+    return (res: SendResult | null) => {
+        if (!res?.ok) return false;
+        haptic('success');
+        if (res.flash?.success) toast.show(res.flash.success);
+        return true;
+    };
+}
+
+/** Markalar ro'yxati → marka ichiga kirib modellar. */
 export function CarMakes() {
-    const state = usePage<{ carMakes: CarMake[] }>(route('car-makes.index'));
-    const action = useAction();
-    const after = useAfterSave();
-    const [edit, setEdit] = useState<{ kind: 'make'; make?: CarMake } | { kind: 'model'; makeId: number; model?: CarModel } | null>(null);
-    const form = useForm<Record<string, string>>({});
-
-    const open = (e: NonNullable<typeof edit>) => {
-        setEdit(e);
-        form.setErrors({});
-        form.setData((): Record<string, string> =>
-            e.kind === 'make'
-                ? { name: e.make?.name ?? '', sort_order: str(e.make?.sort_order) }
-                : { name: e.model?.name ?? '', oil_capacity_liters: str(e.model?.oil_capacity_liters), antifreeze_capacity_min_liters: str(e.model?.antifreeze_capacity_min_liters), antifreeze_capacity_max_liters: str(e.model?.antifreeze_capacity_max_liters) },
-        );
-    };
-
-    const numOrNull = (v: string) => (v === '' ? null : Number(v));
-    const save = async () => {
-        if (!edit) return;
-        const d = form.data;
-        let res;
-        if (edit.kind === 'make') {
-            const payload = { name: d.name, sort_order: numOrNull(d.sort_order) };
-            res = edit.make ? await form.submit('put', route('car-makes.update', edit.make.id), payload) : await form.submit('post', route('car-makes.store'), payload);
-        } else {
-            const payload = { car_make_id: edit.makeId, name: d.name, oil_capacity_liters: numOrNull(d.oil_capacity_liters), antifreeze_capacity_min_liters: numOrNull(d.antifreeze_capacity_min_liters), antifreeze_capacity_max_liters: numOrNull(d.antifreeze_capacity_max_liters) };
-            res = edit.model ? await form.submit('put', route('car-makes.models.update', edit.model.id), payload) : await form.submit('post', route('car-makes.models.store'), payload);
-        }
-        if (after(res, 'stay')) {
-            setEdit(null);
-            state.reload();
-        }
-    };
-    const remove = async () => {
-        if (!edit || !(await confirmAsk("O'chirmoqchimisiz?"))) return;
-        if (edit.kind === 'make' && edit.make) await action('delete', route('car-makes.destroy', edit.make.id), undefined, 'stay');
-        if (edit.kind === 'model' && edit.model) await action('delete', route('car-makes.models.destroy', edit.model.id), undefined, 'stay');
-        setEdit(null);
-        state.reload();
-    };
+    const nav = useNav();
+    const state = usePage<CarMakesPage<CarMakeSummary>>(route('car-makes.index'), { summary: 1 });
+    const [creating, setCreating] = useState(false);
+    const [query, setQuery] = useState('');
+    const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+    // Har bir so'z marka yoki model nomida bo'lishi kerak: "chev cap" → Chevrolet Captiva.
+    const hit = (text: string) => tokens.every((t) => text.toLowerCase().includes(t));
 
     return (
         <Screen
-            title="Mashina modellari"
+            title="Mashina markalari"
+            subtitle="Global katalog"
             action={
-                <IconButton onClick={() => open({ kind: 'make' })} label="Marka qo'shish">
+                <IconButton onClick={() => setCreating(true)} label="Marka qo'shish">
                     <Plus className="size-5" />
                 </IconButton>
             }
         >
+            <div className="mb-3">
+                <SearchBar value={query} onChange={setQuery} placeholder="Marka yoki model…" delay={0} />
+            </div>
+            <Gate state={state}>
+                {({ carMakes }) => {
+                    if (tokens.length > 0) {
+                        const makes = carMakes.filter((m) => hit(m.name));
+                        const models = carMakes.flatMap((m) => m.car_models.filter((cm) => hit(`${m.name} ${cm.name}`)).map((cm) => ({ ...cm, make: m })));
+                        if (makes.length === 0 && models.length === 0) return <Empty text="Hech narsa topilmadi" />;
+                        return (
+                            <>
+                                {makes.length > 0 && (
+                                    <Section title="Markalar">
+                                        {makes.map((m) => (
+                                            <Row key={m.id} icon={<Car className="size-4" />} title={m.name} right={m.car_models_count} rightSub="model" onClick={() => nav.push('carMakeModels', { make_id: m.id, title: m.name })} />
+                                        ))}
+                                    </Section>
+                                )}
+                                {models.length > 0 && (
+                                    <Section title="Modellar">
+                                        {models.map((cm) => (
+                                            <Row key={cm.id} title={cm.name} subtitle={cm.make.name} onClick={() => nav.push('carModelShow', { make_id: cm.make.id, model_id: cm.id })} />
+                                        ))}
+                                    </Section>
+                                )}
+                            </>
+                        );
+                    }
+                    return carMakes.length === 0 ? (
+                        <Empty text="Marka yo'q" />
+                    ) : (
+                        <Section title="Markalar">
+                            {carMakes.map((m) => (
+                                <Row key={m.id} icon={<Car className="size-4" />} title={m.name} right={m.car_models_count} rightSub="model" onClick={() => nav.push('carMakeModels', { make_id: m.id, title: m.name })} />
+                            ))}
+                        </Section>
+                    );
+                }}
+            </Gate>
+            {creating && <MakeSheet onClose={() => setCreating(false)} onDone={() => { setCreating(false); state.reload(); }} />}
+        </Screen>
+    );
+}
+
+/** Bitta markaning modellari. */
+export function CarMakeModels({ make_id, title }: { make_id: number; title?: string }) {
+    const nav = useNav();
+    const state = usePage<CarMakesPage<CarMake>>(route('car-makes.index'), { make_id });
+    const [sheet, setSheet] = useState<'make' | 'model' | null>(null);
+    const make = state.data?.carMakes[0];
+
+    return (
+        <Screen
+            title={make?.name ?? title ?? 'Marka'}
+            action={
+                make && (
+                    <IconButton onClick={() => setSheet('make')} label="Markani tahrirlash">
+                        <Pencil className="size-5" />
+                    </IconButton>
+                )
+            }
+        >
             <Gate state={state}>
                 {({ carMakes }) =>
-                    carMakes.map((m) => (
+                    !carMakes[0] ? (
+                        <Empty text="Marka topilmadi" />
+                    ) : (
                         <Section
-                            key={m.id}
-                            title={
-                                <button type="button" onClick={() => open({ kind: 'make', make: m })} className="uppercase">
-                                    {m.name} ✎
-                                </button>
-                            }
+                            title="Modellar"
                             action={
-                                <button type="button" className="text-sm font-semibold text-amber-600" onClick={() => open({ kind: 'model', makeId: m.id })}>
+                                <button type="button" className="text-sm font-semibold text-amber-600" onClick={() => setSheet('model')}>
                                     + Model
                                 </button>
                             }
                         >
-                            {m.car_models.length === 0 && <Row title="Model yo'q" />}
-                            {m.car_models.map((cm) => (
-                                <Row key={cm.id} title={cm.name} subtitle={cm.oil_capacity_liters ? `Moy: ${Number(cm.oil_capacity_liters)} L` : undefined} onClick={() => open({ kind: 'model', makeId: m.id, model: cm })} />
+                            {carMakes[0].car_models.length === 0 && <Row title="Model yo'q" />}
+                            {carMakes[0].car_models.map((cm) => (
+                                <Row
+                                    key={cm.id}
+                                    title={cm.name}
+                                    subtitle={cm.oil_capacity_liters ? `Moy: ${Number(cm.oil_capacity_liters)} L` : undefined}
+                                    right={cm.products.length || undefined}
+                                    rightSub={cm.products.length ? 'mahsulot' : undefined}
+                                    onClick={() => nav.push('carModelShow', { make_id, model_id: cm.id })}
+                                />
                             ))}
                         </Section>
-                    ))
+                    )
                 }
             </Gate>
-            {edit && (
-                <Sheet open onClose={() => setEdit(null)} title={edit.kind === 'make' ? (edit.make ? 'Marka' : 'Yangi marka') : edit.model ? 'Model' : 'Yangi model'}>
+            {sheet === 'make' && make && (
+                <MakeSheet
+                    make={make}
+                    onClose={() => setSheet(null)}
+                    onDone={(deleted) => {
+                        setSheet(null);
+                        if (deleted) nav.pop();
+                        else state.reload();
+                    }}
+                />
+            )}
+            {sheet === 'model' && (
+                <ModelSheet
+                    makeId={make_id}
+                    onClose={() => setSheet(null)}
+                    onDone={() => {
+                        setSheet(null);
+                        state.reload();
+                    }}
+                />
+            )}
+        </Screen>
+    );
+}
+
+/** Model sahifasi: asosiy ma'lumot + kompaniyaning bog'langan mahsulotlari. */
+export function CarModelShow({ make_id, model_id }: { make_id: number; model_id: number }) {
+    const nav = useNav();
+    const state = usePage<CarMakesPage<CarMake>>(route('car-makes.index'), { make_id });
+    const [editing, setEditing] = useState(false);
+    const make = state.data?.carMakes[0];
+    const model = make?.car_models.find((cm) => cm.id === model_id);
+    const litres = (v: string | null) => (v ? `${Number(v)} L` : '—');
+
+    return (
+        <Screen
+            title={model?.name ?? 'Model'}
+            subtitle={make?.name}
+            action={
+                model && (
+                    <IconButton onClick={() => setEditing(true)} label="Tahrirlash">
+                        <Pencil className="size-5" />
+                    </IconButton>
+                )
+            }
+        >
+            <Gate state={state}>
+                {(p) =>
+                    !model ? (
+                        <Empty text="Model topilmadi" />
+                    ) : (
+                        <>
+                            <Section title="Asosiy ma'lumot">
+                                <Info
+                                    items={[
+                                        ['Moy hajmi', litres(model.oil_capacity_liters)],
+                                        ['Antifriz', model.antifreeze_capacity_min_liters || model.antifreeze_capacity_max_liters ? `${litres(model.antifreeze_capacity_min_liters)} – ${litres(model.antifreeze_capacity_max_liters)}` : '—'],
+                                    ]}
+                                />
+                            </Section>
+                            {model.global_products && <GlobalModelProducts model={model} onChanged={state.reload} />}
+                            {!p.hasWorkshop ? (
+                                <Empty text="Mahsulot bog'lash uchun avval kompaniyani tanlang" />
+                            ) : (
+                                <ModelProducts model={model} products={p.products} onChanged={state.reload} />
+                            )}
+                        </>
+                    )
+                }
+            </Gate>
+            {editing && model && (
+                <ModelSheet
+                    makeId={make_id}
+                    model={model}
+                    onClose={() => setEditing(false)}
+                    onDone={(deleted) => {
+                        setEditing(false);
+                        if (deleted) nav.pop();
+                        else state.reload();
+                    }}
+                />
+            )}
+        </Screen>
+    );
+}
+
+function MakeSheet({ make, onClose, onDone }: { make?: { id: number; name: string; sort_order: number }; onClose: () => void; onDone: (deleted: boolean) => void }) {
+    const stay = useStay();
+    const form = useForm<Record<string, string>>({ name: make?.name ?? '', sort_order: str(make?.sort_order) });
+
+    const save = async () => {
+        const payload = { name: form.data.name, sort_order: numOrNull(form.data.sort_order) };
+        const res = make ? await form.submit('put', route('car-makes.update', make.id), payload) : await form.submit('post', route('car-makes.store'), payload);
+        if (stay(res)) onDone(false);
+    };
+    const remove = async () => {
+        if (!make || !(await confirmAsk(`${make.name} markasi va uning barcha modellari o'chirilsinmi?`))) return;
+        if (stay(await form.submit('delete', route('car-makes.destroy', make.id), {}))) onDone(true);
+    };
+
+    return (
+        <Sheet open onClose={onClose} title={make ? 'Marka' : 'Yangi marka'}>
+            <div className="space-y-3">
+                <Field label="Nomi" error={form.errors.name}>
+                    <Input value={form.data.name ?? ''} onChange={(e) => form.set('name', e.target.value)} />
+                </Field>
+                <Field label="Tartib raqami" error={form.errors.sort_order}>
+                    <Input inputMode="numeric" value={form.data.sort_order ?? ''} onChange={(e) => form.set('sort_order', e.target.value)} />
+                </Field>
+                <Button onClick={save} loading={form.processing}>
+                    Saqlash
+                </Button>
+                {make && (
+                    <Button variant="danger" onClick={remove}>
+                        O'chirish
+                    </Button>
+                )}
+            </div>
+        </Sheet>
+    );
+}
+
+function ModelSheet({ makeId, model, onClose, onDone }: { makeId: number; model?: CarModel; onClose: () => void; onDone: (deleted: boolean) => void }) {
+    const stay = useStay();
+    const form = useForm<Record<string, string>>({
+        name: model?.name ?? '',
+        oil_capacity_liters: str(model?.oil_capacity_liters),
+        antifreeze_capacity_min_liters: str(model?.antifreeze_capacity_min_liters),
+        antifreeze_capacity_max_liters: str(model?.antifreeze_capacity_max_liters),
+    });
+
+    const save = async () => {
+        const d = form.data;
+        const payload = {
+            car_make_id: makeId,
+            name: d.name,
+            oil_capacity_liters: numOrNull(d.oil_capacity_liters),
+            antifreeze_capacity_min_liters: numOrNull(d.antifreeze_capacity_min_liters),
+            antifreeze_capacity_max_liters: numOrNull(d.antifreeze_capacity_max_liters),
+        };
+        const res = model ? await form.submit('put', route('car-makes.models.update', model.id), payload) : await form.submit('post', route('car-makes.models.store'), payload);
+        if (stay(res)) onDone(false);
+    };
+    const remove = async () => {
+        if (!model || !(await confirmAsk(`${model.name} o'chirilsinmi?`))) return;
+        if (stay(await form.submit('delete', route('car-makes.models.destroy', model.id), {}))) onDone(true);
+    };
+
+    return (
+        <Sheet open onClose={onClose} title={model ? 'Model' : 'Yangi model'}>
+            <div className="space-y-3">
+                <Field label="Nomi" error={form.errors.name}>
+                    <Input value={form.data.name ?? ''} onChange={(e) => form.set('name', e.target.value)} />
+                </Field>
+                <Field label="Moy hajmi (L)" error={form.errors.oil_capacity_liters}>
+                    <Input inputMode="decimal" value={form.data.oil_capacity_liters ?? ''} onChange={(e) => form.set('oil_capacity_liters', e.target.value)} />
+                </Field>
+                <div className="grid grid-cols-2 gap-3">
+                    <Field label="Antifriz min (L)" error={form.errors.antifreeze_capacity_min_liters}>
+                        <Input inputMode="decimal" value={form.data.antifreeze_capacity_min_liters ?? ''} onChange={(e) => form.set('antifreeze_capacity_min_liters', e.target.value)} />
+                    </Field>
+                    <Field label="Antifriz max (L)" error={form.errors.antifreeze_capacity_max_liters}>
+                        <Input inputMode="decimal" value={form.data.antifreeze_capacity_max_liters ?? ''} onChange={(e) => form.set('antifreeze_capacity_max_liters', e.target.value)} />
+                    </Field>
+                </div>
+                <Button onClick={save} loading={form.processing}>
+                    Saqlash
+                </Button>
+                {model && (
+                    <Button variant="danger" onClick={remove}>
+                        O'chirish
+                    </Button>
+                )}
+            </div>
+        </Sheet>
+    );
+}
+
+/** Model'ga bog'langan kompaniya mahsulotlari: qatorda nom + miqdor; bosilsa — miqdorni o'zgartirish yoki uzish. */
+function ModelProducts({ model, products, onChanged }: { model: CarModel; products: WorkshopProduct[]; onChanged: () => void }) {
+    const stay = useStay();
+    const toast = useToast();
+    const [busy, setBusy] = useState(false);
+    const [editing, setEditing] = useState<LinkedProduct | null>(null);
+    const [adding, setAdding] = useState(false);
+    const [query, setQuery] = useState('');
+    const [picked, setPicked] = useState<WorkshopProduct | null>(null);
+    const [qty, setQty] = useState('');
+
+    const defaultQty = model.oil_capacity_liters ? str(Number(model.oil_capacity_liters)) : '1';
+    const linkedIds = new Set(model.products.map((p) => p.id));
+    const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = tokens.length ? products.filter((p) => !linkedIds.has(p.id) && tokens.every((t) => p.name.toLowerCase().includes(t))).slice(0, 30) : [];
+    const qtyNum = Number(qty.replace(',', '.'));
+
+    const run = async (method: 'post' | 'put' | 'delete', url: string, data?: unknown) => {
+        setBusy(true);
+        const res = await send(method, url, data);
+        setBusy(false);
+        if (!res.ok) {
+            haptic('error');
+            toast.show(res.flash?.error ?? Object.values(res.errors)[0] ?? 'Xatolik', 'error');
+            return false;
+        }
+        stay(res);
+        onChanged();
+        return true;
+    };
+
+    const openEdit = (p: LinkedProduct) => {
+        setEditing(p);
+        setQty(str(Number(p.pivot.quantity)));
+    };
+    const openAdd = () => {
+        setAdding(true);
+        setPicked(null);
+        setQuery('');
+    };
+    const pick = (p: WorkshopProduct) => {
+        setPicked(p);
+        setQty(defaultQty);
+    };
+
+    const saveQty = async () => {
+        if (editing && qtyNum > 0 && (await run('put', route('car-makes.models.products.update', [model.id, editing.id]), { quantity: qtyNum }))) setEditing(null);
+    };
+    const detach = async () => {
+        if (editing && (await confirmAsk(`${editing.name} mashinadan uzilsinmi?`)) && (await run('delete', route('car-makes.models.products.detach', [model.id, editing.id])))) setEditing(null);
+    };
+    const attach = async () => {
+        if (picked && qtyNum > 0 && (await run('post', route('car-makes.models.products.attach', model.id), { product_id: picked.id, quantity: qtyNum }))) setAdding(false);
+    };
+
+    return (
+        <>
+            <Section
+                title={`Bog'langan mahsulotlar (${model.products.length})`}
+                action={
+                    products.length > 0 && (
+                        <button type="button" className="text-sm font-semibold text-amber-600" onClick={openAdd}>
+                            + Qo'shish
+                        </button>
+                    )
+                }
+            >
+                {products.length === 0 && <Row title="Kompaniyada hali mahsulot yo'q" />}
+                {products.length > 0 && model.products.length === 0 && <Row title="Hali mahsulot bog'lanmagan" />}
+                {model.products.map((p) => (
+                    <button key={p.id} type="button" onClick={() => openEdit(p)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-slate-50 dark:active:bg-slate-800/60">
+                        <span className="min-w-0 flex-1 text-[15px] leading-snug">{p.name}</span>
+                        <span className="shrink-0 rounded-lg bg-amber-50 px-2 py-1 text-sm font-semibold text-amber-700 [font-variant-numeric:tabular-nums] dark:bg-amber-950 dark:text-amber-300">
+                            {Number(p.pivot.quantity)} {p.unit}
+                        </span>
+                    </button>
+                ))}
+            </Section>
+
+            {editing && (
+                <Sheet open onClose={() => setEditing(null)} title={editing.name}>
                     <div className="space-y-3">
-                        <Field label="Nomi" error={form.errors.name}>
-                            <Input value={form.data.name ?? ''} onChange={(e) => form.set('name', e.target.value)} />
+                        <Field label={`Miqdor (${editing.unit})`}>
+                            <Input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} autoFocus />
                         </Field>
-                        {edit.kind === 'make' ? (
-                            <Field label="Tartib raqami" error={form.errors.sort_order}>
-                                <Input inputMode="numeric" value={form.data.sort_order ?? ''} onChange={(e) => form.set('sort_order', e.target.value)} />
-                            </Field>
-                        ) : (
-                            <>
-                                <Field label="Moy hajmi (L)" error={form.errors.oil_capacity_liters}>
-                                    <Input inputMode="decimal" value={form.data.oil_capacity_liters ?? ''} onChange={(e) => form.set('oil_capacity_liters', e.target.value)} />
-                                </Field>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <Field label="Antifriz min (L)">
-                                        <Input inputMode="decimal" value={form.data.antifreeze_capacity_min_liters ?? ''} onChange={(e) => form.set('antifreeze_capacity_min_liters', e.target.value)} />
-                                    </Field>
-                                    <Field label="Antifriz max (L)">
-                                        <Input inputMode="decimal" value={form.data.antifreeze_capacity_max_liters ?? ''} onChange={(e) => form.set('antifreeze_capacity_max_liters', e.target.value)} />
-                                    </Field>
-                                </div>
-                            </>
-                        )}
-                        <Button onClick={save} loading={form.processing}>
+                        <Button onClick={saveQty} loading={busy} disabled={!(qtyNum > 0)}>
                             Saqlash
                         </Button>
-                        {(edit.kind === 'make' ? edit.make : edit.model) && (
-                            <Button variant="danger" onClick={remove}>
-                                O'chirish
-                            </Button>
-                        )}
+                        <Button variant="danger" onClick={detach} disabled={busy}>
+                            Mashinadan uzish
+                        </Button>
                     </div>
                 </Sheet>
             )}
-        </Screen>
+
+            {adding && (
+                <Sheet open onClose={() => setAdding(false)} title={picked ? picked.name : "Mahsulot qo'shish"}>
+                    {picked ? (
+                        <div className="space-y-3">
+                            <Field label={`Miqdor (${picked.unit})`}>
+                                <Input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} autoFocus />
+                            </Field>
+                            <Button onClick={attach} loading={busy} disabled={!(qtyNum > 0)}>
+                                Bog'lash
+                            </Button>
+                            <Button variant="ghost" onClick={() => setPicked(null)}>
+                                Boshqa mahsulot tanlash
+                            </Button>
+                        </div>
+                    ) : (
+                        <div className="space-y-3">
+                            <SearchBar value={query} onChange={setQuery} placeholder="Mahsulot nomi…" delay={0} />
+                            {tokens.length === 0 ? (
+                                <p className="px-1 text-sm text-slate-500">Mahsulot nomini yozing</p>
+                            ) : matches.length === 0 ? (
+                                <p className="px-1 text-sm text-slate-500">Topilmadi</p>
+                            ) : (
+                                <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white dark:divide-slate-800 dark:bg-slate-900">
+                                    {matches.map((p) => (
+                                        <button key={p.id} type="button" onClick={() => pick(p)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-slate-50 dark:active:bg-slate-800/60">
+                                            <span className="min-w-0 flex-1 text-[15px] leading-snug">{p.name}</span>
+                                            <span className="shrink-0 text-xs text-slate-500">{p.unit}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </Sheet>
+            )}
+        </>
+    );
+}
+
+/** Global katalog: model'ga bog'langan global mahsulotlar (yangi kompaniyalarga nusxalanganda shu bog'lanishlar ko'chadi). */
+function GlobalModelProducts({ model, onChanged }: { model: CarModel; onChanged: () => void }) {
+    const stay = useStay();
+    const toast = useToast();
+    const linked = model.global_products ?? [];
+    const [busy, setBusy] = useState(false);
+    const [editing, setEditing] = useState<LinkedProduct | null>(null);
+    const [adding, setAdding] = useState(false);
+    const [query, setQuery] = useState('');
+    const [picked, setPicked] = useState<WorkshopProduct | null>(null);
+    const [qty, setQty] = useState('');
+    const found = usePage<{ products: Paged<WorkshopProduct> }>(adding && query.trim() ? route('global-products.index') : null, { search: query.trim() });
+    const linkedIds = new Set(linked.map((p) => p.id));
+    const matches = (found.data?.products.data ?? []).filter((p) => !linkedIds.has(p.id));
+    const qtyNum = Number(qty.replace(',', '.'));
+
+    const run = async (method: 'post' | 'put' | 'delete', url: string, data?: unknown) => {
+        setBusy(true);
+        const res = await send(method, url, data);
+        setBusy(false);
+        if (!res.ok) {
+            haptic('error');
+            toast.show(res.flash?.error ?? Object.values(res.errors)[0] ?? 'Xatolik', 'error');
+            return false;
+        }
+        stay(res);
+        onChanged();
+        return true;
+    };
+
+    const saveQty = async () => {
+        if (editing && qtyNum > 0 && (await run('put', route('global-products.car-models.update', [editing.id, model.id]), { quantity: qtyNum }))) setEditing(null);
+    };
+    const detach = async () => {
+        if (editing && (await confirmAsk(`${editing.name} mashinadan uzilsinmi?`)) && (await run('delete', route('global-products.car-models.destroy', [editing.id, model.id])))) setEditing(null);
+    };
+    const attach = async () => {
+        if (picked && qtyNum > 0 && (await run('post', route('global-products.car-models.attach', picked.id), { car_model_id: model.id, quantity: qtyNum }))) setAdding(false);
+    };
+
+    return (
+        <>
+            <Section
+                title={`Global mahsulotlar (${linked.length})`}
+                action={
+                    <button type="button" className="text-sm font-semibold text-amber-600" onClick={() => (setAdding(true), setPicked(null), setQuery(''))}>
+                        + Qo'shish
+                    </button>
+                }
+            >
+                {linked.length === 0 && <Row title="Hali global mahsulot bog'lanmagan" />}
+                {linked.map((p) => (
+                    <button key={p.id} type="button" onClick={() => (setEditing(p), setQty(str(Number(p.pivot.quantity))))} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-slate-50 dark:active:bg-slate-800/60">
+                        <span className="min-w-0 flex-1 text-[15px] leading-snug">{p.name}</span>
+                        <span className="shrink-0 rounded-lg bg-sky-50 px-2 py-1 text-sm font-semibold text-sky-700 [font-variant-numeric:tabular-nums] dark:bg-sky-950 dark:text-sky-300">
+                            {Number(p.pivot.quantity)} {p.unit}
+                        </span>
+                    </button>
+                ))}
+            </Section>
+
+            {editing && (
+                <Sheet open onClose={() => setEditing(null)} title={editing.name}>
+                    <div className="space-y-3">
+                        <Field label={`Miqdor (${editing.unit})`}>
+                            <Input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} autoFocus />
+                        </Field>
+                        <Button onClick={saveQty} loading={busy} disabled={!(qtyNum > 0)}>
+                            Saqlash
+                        </Button>
+                        <Button variant="danger" onClick={detach} disabled={busy}>
+                            Mashinadan uzish
+                        </Button>
+                    </div>
+                </Sheet>
+            )}
+
+            {adding && (
+                <Sheet open onClose={() => setAdding(false)} title={picked ? picked.name : "Global mahsulot qo'shish"}>
+                    {picked ? (
+                        <div className="space-y-3">
+                            <Field label={`Miqdor (${picked.unit})`}>
+                                <Input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} autoFocus />
+                            </Field>
+                            <Button onClick={attach} loading={busy} disabled={!(qtyNum > 0)}>
+                                Bog'lash
+                            </Button>
+                            <Button variant="ghost" onClick={() => setPicked(null)}>
+                                Boshqa mahsulot tanlash
+                            </Button>
+                        </div>
+                    ) : (
+                        <div className="space-y-3">
+                            <SearchBar value={query} onChange={setQuery} placeholder="Mahsulot nomi yoki artikul…" />
+                            {!query.trim() ? (
+                                <p className="px-1 text-sm text-slate-500">Mahsulot nomini yozing</p>
+                            ) : found.loading ? (
+                                <p className="px-1 text-sm text-slate-500">Qidirilmoqda…</p>
+                            ) : matches.length === 0 ? (
+                                <p className="px-1 text-sm text-slate-500">Topilmadi</p>
+                            ) : (
+                                <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white dark:divide-slate-800 dark:bg-slate-900">
+                                    {matches.map((p) => (
+                                        <button
+                                            key={p.id}
+                                            type="button"
+                                            onClick={() => (setPicked(p), setQty(p.unit === 'litr' && model.oil_capacity_liters ? str(Number(model.oil_capacity_liters)) : '1'))}
+                                            className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-slate-50 dark:active:bg-slate-800/60"
+                                        >
+                                            <span className="min-w-0 flex-1 text-[15px] leading-snug">{p.name}</span>
+                                            <span className="shrink-0 text-xs text-slate-500">{p.unit}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </Sheet>
+            )}
+        </>
     );
 }

@@ -47,7 +47,7 @@ export default function GlobalProductForm({
         sku: product?.sku ?? '',
         barcode: product?.barcode ?? '',
         viscosity: product?.viscosity ?? '',
-        unit: product?.unit ?? 'dona',
+        unit: product?.unit ?? 'litr',
         description: product?.description ?? '',
         is_active: product?.is_active ?? true,
     });

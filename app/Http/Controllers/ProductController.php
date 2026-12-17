@@ -329,7 +329,7 @@ class ProductController extends Controller
         $brandUncategorizedCount = null;
         if ($request->filled('brand_id')) {
             $scope = function ($q) use ($request) {
-                $q->where('is_active', true);
+                $q->where('is_active', true)->withoutXato();
                 GlobalProductMatcher::applyFilter($q, 'brand_id', $request->input('brand_id'));
             };
             $brandCategories = GlobalCategory::whereHas('globalProducts', $scope)
@@ -345,9 +345,11 @@ class ProductController extends Controller
             'brandCategories' => $brandCategories,
             'brandUncategorizedCount' => $brandUncategorizedCount,
             'unbrandedCount' => GlobalProduct::where('is_active', true)->whereNull('brand_id')->count(),
+            // XATO yozuvlari kompaniyalarga ko'rsatilmaydi va sanoqlarga kirmaydi
             // Soni — faqat katalogda ko'rinadigan (faol) mahsulotlar bo'yicha
-            'categories' => GlobalCategory::withCount(['globalProducts as products_count' => fn ($q) => $q->where('is_active', true)])->orderBy('name')->get(),
-            'brands' => Brand::withCount(['globalProducts as products_count' => fn ($q) => $q->where('is_active', true)])->orderBy('name')->get(),
+            'categories' => GlobalCategory::withCount(['globalProducts as products_count' => fn ($q) => $q->where('is_active', true)->withoutXato()])->orderBy('name')->get(),
+            'brands' => Brand::where('name', '!=', GlobalProduct::XATO_BRAND)
+                ->withCount(['globalProducts as products_count' => fn ($q) => $q->where('is_active', true)])->orderBy('name')->get(),
             'copiedGlobalProductIds' => $copiedGlobalProductIds,
             'filters' => $request->only(['category_id', 'brand_id', 'search']),
         ]);

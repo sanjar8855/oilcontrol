@@ -36,7 +36,7 @@ class OnboardingController extends Controller
 
         $search = $request->filled('search') ? $request->string('search')->toString() : null;
 
-        $query = GlobalProduct::where('is_active', true)
+        $query = GlobalProduct::where('is_active', true)->withoutXato()
             ->whereIn('name', self::STARTER_PRODUCT_NAMES);
 
         if ($search) {

@@ -22,6 +22,22 @@ class GlobalProduct extends Model
         return round($usd * self::USD_RATE / 100) * 100;
     }
 
+    /**
+     * "Xato" mahsulotlar uchun brend: keraksiz/noto'g'ri yozuvlar shu yerga yig'iladi.
+     * Ular kategoriyalarda ko'rinmaydi va moshinalarga bog'lanmaydi; kerak bo'lsa
+     * haqiqiy brendga o'tkaziladi va shundan keyin kategoriyada chiqadi.
+     */
+    public const XATO_BRAND = 'XATO';
+
+    /** XATO brendidagi mahsulotlarni chiqarib tashlaydi (brendsizlar qoladi). */
+    public function scopeWithoutXato($query)
+    {
+        $column = $query->getModel()->qualifyColumn('brand_id');
+
+        return $query->where(fn ($q) => $q->whereNull($column)
+            ->orWhereNotIn($column, Brand::where('name', self::XATO_BRAND)->select('id')));
+    }
+
     protected $fillable = [
         'global_category_id',
         'brand_id',

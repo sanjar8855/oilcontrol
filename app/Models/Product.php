@@ -124,6 +124,34 @@ class Product extends Model
      * meros olinadi; aks holda eski lokal bog'lanish ishlatiladi (fallback,
      * hozircha faqat backfill qilinmagan mahsulotlar uchun qoladi).
      */
+    /**
+     * Global mahsulotning moshina bog'lanishlarini lokal car_model_products ga
+     * ko'chiradi (xizmat ko'rsatishdagi tavsiyalar shu jadvaldan o'qiydi).
+     * Qo'shimcha qiladi, mavjud/qo'lda qo'shilgan bog'lanishlarni o'chirmaydi.
+     *
+     * @return int global mahsulotdan kelgan bog'lanishlar soni
+     */
+    public function syncCarModelsFromGlobal(): int
+    {
+        if (! $this->global_product_id) {
+            return 0;
+        }
+
+        $links = \Illuminate\Support\Facades\DB::table('car_model_global_products')
+            ->where('global_product_id', $this->global_product_id)
+            ->pluck('quantity', 'car_model_id');
+
+        if ($links->isEmpty()) {
+            return 0;
+        }
+
+        $this->localCarModels()->syncWithoutDetaching(
+            $links->map(fn ($quantity) => ['quantity' => $quantity])->all()
+        );
+
+        return $links->count();
+    }
+
     public function effectiveCarModels(): Collection
     {
         if ($this->global_product_id) {

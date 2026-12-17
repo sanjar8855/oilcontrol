@@ -1,9 +1,10 @@
-import { Minus, Plus, Sparkles, Trash2, UserPlus } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Droplet, Plus, Snowflake, Trash2, UserPlus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { formatKm, formatMoney, formatNumber, formatQty, num, today } from '@/lib/format';
+import { formatKm, formatMoney, formatNumber, num, today } from '@/lib/format';
 import type { Num } from '@/types';
 import { useForm } from '../../lib/hooks';
 import { json, type SendResult } from '../../lib/http';
+import { haptic } from '../../lib/telegram';
 import { Badge, Button, cx, Field, Input, Row, SearchBar, Section, Segmented, Sheet, Textarea, Toggle } from '../../ui';
 
 export interface PosProduct {
@@ -13,6 +14,13 @@ export interface PosProduct {
     selling_price: Num;
     stock_quantity: Num;
     branch_id?: number | null;
+    category_id?: number | null;
+    viscosity?: string | null;
+}
+
+export interface PosCategory {
+    id: number;
+    name: string;
 }
 
 export interface PosVehicle {
@@ -38,10 +46,10 @@ interface Line {
     quantity: number;
     unitPrice: number;
     max: number | null;
+    stock?: number;
 }
 
-const SERVICE_TYPES = ['Moy almashtirish', "To'liq servis", 'Filtr almashtirish', 'Antifriz almashtirish', 'Diagnostika', 'Servis'];
-const INTERVALS = [5000, 7000, 8000, 10000];
+const INTERVALS = [5000, 6000, 7000, 8000, 10000];
 const PAY_FIELDS = [
     ['cash_amount', 'Naqd'],
     ['card_amount', 'Karta'],
@@ -59,6 +67,7 @@ type Step = 'car' | 'items' | 'pay';
 export default function PosForm({
     vehicles,
     products,
+    categories = [],
     initialVehicleId,
     lockVehicle = false,
     onAddClient,
@@ -66,6 +75,7 @@ export default function PosForm({
 }: {
     vehicles: PosVehicle[];
     products: PosProduct[];
+    categories?: PosCategory[];
     initialVehicleId?: number | null;
     lockVehicle?: boolean;
     onAddClient?: () => void;
@@ -77,6 +87,11 @@ export default function PosForm({
     const [pickerOpen, setPickerOpen] = useState(false);
     const [vehicleQuery, setVehicleQuery] = useState('');
     const [productQuery, setProductQuery] = useState('');
+    const [openCat, setOpenCat] = useState<number | null>(null);
+    const [showAll, setShowAll] = useState(false);
+    const [manualOpen, setManualOpen] = useState(false);
+    const [allCats, setAllCats] = useState(false);
+    const [visc, setVisc] = useState<string | null>(null);
     const [manual, setManual] = useState({ name: '', price: '' });
     const [localError, setLocalError] = useState<string | null>(null);
 
@@ -86,7 +101,6 @@ export default function PosForm({
         odometer_reading: '',
         next_service_km: 5000,
         avg_daily_km: '40',
-        service_type: SERVICE_TYPES[0],
         labor_cost: '',
         discount_amount: '',
         cash_amount: '',
@@ -104,6 +118,7 @@ export default function PosForm({
     useEffect(() => {
         if (!d.vehicle_id) return;
         setLines([]);
+        setOpenCat(null);
         if (vehicle) {
             form.setData((x) => ({
                 ...x,
@@ -131,29 +146,76 @@ export default function PosForm({
 
     const branchId = vehicle?.branch_id ?? null;
     const available = useMemo(() => (branchId ? products.filter((p) => !p.branch_id || p.branch_id === branchId) : products), [products, branchId]);
+    // Mashina modeliga tizimda bog'langan mahsulotlar: id → tavsiya miqdori (litr/dona)
+    const linked = useMemo(() => new Map((info?.recommended_products ?? []).map((p) => [p.id, num(p.quantity)])), [info]);
     const foundProducts = useMemo(() => {
         const t = productQuery.trim().toLowerCase();
-        return (t ? available.filter((p) => p.name.toLowerCase().includes(t)) : available).slice(0, 30);
+        return t ? available.filter((p) => p.name.toLowerCase().includes(t)).slice(0, 40) : [];
     }, [available, productQuery]);
+    // Kategoriyalar: mos (bog'langan) mahsuloti borlari birinchi
+    const catGroups = useMemo(() => {
+        const names = new Map(categories.map((c) => [c.id, c.name]));
+        const groups = new Map<number, { id: number; name: string; items: PosProduct[]; linked: number }>();
+        for (const p of available) {
+            const id = p.category_id && names.has(p.category_id) ? p.category_id : 0;
+            const g = groups.get(id) ?? { id, name: id ? names.get(id)! : 'Boshqa', items: [], linked: 0 };
+            g.items.push(p);
+            if (linked.has(p.id)) g.linked++;
+            groups.set(id, g);
+        }
+        return [...groups.values()].sort((a, b) => b.linked - a.linked || (a.id === 0 ? 1 : b.id === 0 ? -1 : a.name.localeCompare(b.name)));
+    }, [available, categories, linked]);
+    // Asosiy kategoriyalar (motor moyi, antifriz, filtrlar) — qolganlari "Barchasini ko'rish" ortida
+    const mainCats = useMemo(() => {
+        const main = MAIN_CATEGORIES.flatMap((re) => catGroups.filter((g) => re.test(g.name.toLowerCase())).slice(0, 1));
+        return main.length ? main : catGroups;
+    }, [catGroups]);
+    const currentCat = catGroups.find((g) => g.id === openCat) ?? null;
+    // Kategoriya ichidagi ro'yxat: avval mos (bog'langan) mahsulotlar, so'ng yopishqoqlik filtri
+    const catBase = useMemo(() => {
+        if (!currentCat) return [];
+        const mine = currentCat.items.filter((p) => linked.has(p.id));
+        return showAll || mine.length === 0 ? currentCat.items : mine;
+    }, [currentCat, linked, showAll]);
+    const viscosities = useMemo(
+        () => [...new Set(catBase.map((p) => p.viscosity).filter((v): v is string => !!v))].sort(compareViscosity),
+        [catBase],
+    );
+    const catItems = useMemo(() => (visc ? catBase.filter((p) => p.viscosity === visc) : catBase).slice(0, 80), [catBase, visc]);
+    const inCart = useMemo(() => new Map(lines.filter((l) => l.productId).map((l) => [l.productId!, l])), [lines]);
+    const cartByCat = useMemo(() => {
+        const m = new Map<number, number>();
+        for (const g of catGroups) m.set(g.id, g.items.filter((p) => inCart.has(p.id)).length);
+        return m;
+    }, [catGroups, inCart]);
+    const openCategory = (id: number) => {
+        setOpenCat(id);
+        setShowAll(false);
+        setVisc(null);
+    };
     const foundVehicles = useMemo(() => {
         const t = vehicleQuery.trim().toLowerCase().replace(/\s/g, '');
         return (t ? vehicles.filter((v) => v.label.toLowerCase().replace(/\s/g, '').includes(t)) : vehicles).slice(0, 50);
     }, [vehicles, vehicleQuery]);
 
-    const addProduct = (p: PosProduct, qty = 1) => {
+    const addProduct = (p: PosProduct, qty = linked.get(p.id) || 1) => {
+        haptic('success');
         const stock = num(p.stock_quantity);
         setLines((ls) => {
             const ex = ls.find((l) => l.productId === p.id);
-            if (ex) return ls.map((l) => (l.productId === p.id ? { ...l, quantity: Math.min(stock, +(l.quantity + qty).toFixed(2)) } : l));
-            return [...ls, { key: `p${p.id}`, productId: p.id, name: p.name, unit: p.unit, quantity: Math.min(stock, qty), unitPrice: num(p.selling_price), max: stock }];
+            // Hozircha qoldiq hisobga olinmaydi — miqdor ombordagidan oshishi mumkin
+            if (ex) return ls;
+            return [...ls, { key: `p${p.id}`, productId: p.id, name: p.name, unit: p.unit, quantity: qty, unitPrice: num(p.selling_price), max: null, stock }];
         });
-        setProductQuery('');
     };
+
+    const removeProduct = (id: number) => setLines((ls) => ls.filter((l) => l.productId !== id));
 
     const addManual = () => {
         if (!manual.name.trim()) return;
         setLines((ls) => [...ls, { key: `m${Date.now()}`, productId: null, name: manual.name.trim(), unit: '', quantity: 1, unitPrice: num(manual.price), max: null }]);
         setManual({ name: '', price: '' });
+        haptic('success');
     };
 
     const updateLine = (key: string, patch: Partial<Line>) =>
@@ -173,6 +235,7 @@ export default function PosForm({
         setLocalError(null);
         if (!d.vehicle_id) return setLocalError('Mashinani tanlang');
         if (!d.odometer_reading) return setLocalError('Probegni kiriting');
+        if (d.next_service_km < 1000 || d.next_service_km > 50000) return setLocalError("Keyingi servisgacha 1 000 – 50 000 km oralig'ida bo'lsin");
         setStep('items');
     };
 
@@ -181,6 +244,10 @@ export default function PosForm({
         if (lines.length === 0 && labor <= 0) return setLocalError("Kamida bitta mahsulot yoki ish haqi kiriting");
         if (lines.some((l) => l.quantity <= 0)) return setLocalError("Miqdori 0 bo'lgan qatorlarni o'chiring");
         if (overpaid) return setLocalError("To'langan summa jami summadan oshib ketdi");
+        if (d.next_service_km < 1000 || d.next_service_km > 50000) {
+            setStep('car');
+            return setLocalError('Keyingi servisgacha 1 000 – 50 000 km oralig\'ida bo\'lsin');
+        }
 
         const dailyKm = Math.max(num(d.avg_daily_km), 1);
         const res = await form.submit('post', route('service-logs.store'), {
@@ -189,7 +256,7 @@ export default function PosForm({
             odometer_reading: num(d.odometer_reading),
             next_service_km: d.next_service_km,
             avg_monthly_km: Math.round(dailyKm * 30),
-            service_type: d.service_type,
+            service_type: 'Servis',
             labor_cost: labor,
             discount_amount: discount,
             notes: d.notes,
@@ -234,15 +301,6 @@ export default function PosForm({
                         <Field label="Hozirgi probeg (km)" required error={form.errors.odometer_reading}>
                             <Input inputMode="numeric" value={d.odometer_reading} onChange={(e) => form.set('odometer_reading', e.target.value.replace(/\D/g, ''))} placeholder="Masalan 125000" />
                         </Field>
-                        <Field label="Xizmat turi" error={form.errors.service_type}>
-                            <div className="flex flex-wrap gap-2">
-                                {SERVICE_TYPES.map((t) => (
-                                    <Chip key={t} active={d.service_type === t} onClick={() => form.set('service_type', t)}>
-                                        {t}
-                                    </Chip>
-                                ))}
-                            </div>
-                        </Field>
                         <Field label="Keyingi servisgacha" error={form.errors.next_service_km}>
                             <div className="flex flex-wrap gap-2">
                                 {INTERVALS.map((km) => (
@@ -251,6 +309,13 @@ export default function PosForm({
                                     </Chip>
                                 ))}
                             </div>
+                            <Input
+                                className="mt-2"
+                                inputMode="numeric"
+                                value={d.next_service_km ? String(d.next_service_km) : ''}
+                                onChange={(e) => form.set('next_service_km', Number(e.target.value.replace(/\D/g, '').slice(0, 5)) || 0)}
+                                placeholder="Yoki qo'lda kiriting, masalan 6500"
+                            />
                         </Field>
                         <div className="grid grid-cols-2 gap-3">
                             <Field label="Kuniga ~km">
@@ -273,77 +338,151 @@ export default function PosForm({
 
             {step === 'items' && (
                 <>
-                    {info && (info.oil_capacity_liters || info.recommended_products.length > 0) && (
-                        <Section title="Bu model uchun tavsiya">
-                            {info.oil_capacity_liters && <Row icon={<Sparkles className="size-4" />} title={`Moy hajmi: ${formatNumber(info.oil_capacity_liters, 2)} L`} />}
-                            {info.recommended_products.map((p) => (
-                                <Row key={p.id} title={p.name} subtitle={`${formatQty(p.quantity, p.unit)} · ${formatMoney(p.selling_price)}`} right={<Plus className="size-5 text-amber-600" />} onClick={() => addProduct(p, p.quantity)} />
+                    {info && (info.oil_capacity_liters || info.antifreeze_capacity_min_liters || info.antifreeze_capacity_max_liters) && (
+                        <div className="flex flex-wrap gap-2">
+                            {info.oil_capacity_liters && (
+                                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                                    <Droplet className="size-4" /> Moy: {formatNumber(info.oil_capacity_liters, 2)} L
+                                </span>
+                            )}
+                            {(info.antifreeze_capacity_min_liters || info.antifreeze_capacity_max_liters) && (
+                                <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-800 dark:bg-sky-950/60 dark:text-sky-200">
+                                    <Snowflake className="size-4" /> Antifriz: {liters(info.antifreeze_capacity_min_liters, info.antifreeze_capacity_max_liters)}
+                                </span>
+                            )}
+                        </div>
+                    )}
+
+                    <SearchBar value={productQuery} onChange={setProductQuery} placeholder="Mahsulot qidirish…" delay={0} />
+
+                    {productQuery.trim() ? (
+                        <Section>
+                            {foundProducts.length === 0 && <Row title="Mahsulot topilmadi" />}
+                            {foundProducts.map((p) => (
+                                <PickRow key={p.id} p={p} line={inCart.get(p.id)} hint={linked.get(p.id)} onAdd={() => addProduct(p)} onRemove={() => removeProduct(p.id)} onQty={(q) => updateLine(`p${p.id}`, { quantity: q })} />
                             ))}
                         </Section>
+                    ) : currentCat || catGroups.length <= 1 ? (
+                        <Section
+                            title={
+                                catGroups.length > 1 ? (
+                                    <button type="button" onClick={() => setOpenCat(null)} className="-ml-1 inline-flex items-center gap-0.5 normal-case text-amber-700 dark:text-amber-400">
+                                        <ChevronLeft className="size-4" /> {currentCat?.name}
+                                    </button>
+                                ) : (
+                                    'Mahsulotlar'
+                                )
+                            }
+                        >
+                            {(currentCat ?? catGroups[0]) && (
+                                <>
+                                    {currentCat && currentCat.linked > 0 && !showAll && (
+                                        <p className="bg-emerald-50 px-4 py-2 text-xs text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">Shu mashinaga mos mahsulotlar</p>
+                                    )}
+                                    {currentCat && viscosities.length > 1 && (
+                                        <div className="flex gap-1.5 overflow-x-auto px-3 py-2 [scrollbar-width:none]">
+                                            {[null, ...viscosities].map((v) => (
+                                                <button
+                                                    key={v ?? 'all'}
+                                                    type="button"
+                                                    onClick={() => setVisc(v)}
+                                                    className={cx(
+                                                        'shrink-0 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap',
+                                                        visc === v ? 'bg-amber-500 text-slate-950' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+                                                    )}
+                                                >
+                                                    {v ?? 'Hammasi'}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                    {(currentCat ? catItems : (catGroups[0]?.items ?? []).slice(0, 80)).map((p) => (
+                                        <PickRow key={p.id} p={p} line={inCart.get(p.id)} hint={linked.get(p.id)} onAdd={() => addProduct(p)} onRemove={() => removeProduct(p.id)} onQty={(q) => updateLine(`p${p.id}`, { quantity: q })} />
+                                    ))}
+                                    {currentCat && currentCat.linked > 0 && (
+                                        <button type="button" onClick={() => (setShowAll((v) => !v), setVisc(null))} className="w-full px-4 py-2.5 text-center text-sm font-medium text-amber-700 dark:text-amber-400">
+                                            {showAll ? 'Faqat mos mahsulotlar' : `Barchasini ko'rsatish (${currentCat.items.length})`}
+                                        </button>
+                                    )}
+                                    {catGroups.length === 0 && <Row title="Mahsulot yo'q" />}
+                                </>
+                            )}
+                        </Section>
+                    ) : (
+                        <div className="grid grid-cols-2 gap-2">
+                            {(allCats ? catGroups : [...mainCats, ...catGroups.filter((g) => !mainCats.includes(g) && cartByCat.get(g.id))]).map((g) => {
+                                const picked = cartByCat.get(g.id) ?? 0;
+                                return (
+                                    <button
+                                        key={g.id}
+                                        type="button"
+                                        onClick={() => openCategory(g.id)}
+                                        className={cx(
+                                            'relative flex min-h-16 flex-col justify-between rounded-2xl bg-white p-3 text-left shadow-xs ring-1 active:scale-[0.98] dark:bg-slate-900',
+                                            picked ? 'ring-2 ring-emerald-500' : 'ring-slate-200/60 dark:ring-slate-800',
+                                        )}
+                                    >
+                                        <span className="line-clamp-2 pr-5 text-sm leading-tight font-semibold">{g.name}</span>
+                                        <span className={cx('mt-1 text-xs', g.linked ? 'font-medium text-emerald-700 dark:text-emerald-400' : 'text-slate-500')}>
+                                            {g.linked ? `${g.linked} ta mos` : `${g.items.length} ta`}
+                                        </span>
+                                        {picked > 0 ? (
+                                            <span className="absolute top-2 right-2 flex size-5 items-center justify-center rounded-full bg-emerald-500 text-[11px] font-bold text-white">{picked}</span>
+                                        ) : (
+                                            <ChevronRight className="absolute top-2.5 right-2 size-4 text-slate-300" />
+                                        )}
+                                    </button>
+                                );
+                            })}
+                            {mainCats.length < catGroups.length && (
+                                <button
+                                    type="button"
+                                    onClick={() => setAllCats((v) => !v)}
+                                    className="col-span-2 rounded-2xl bg-slate-100 py-2.5 text-sm font-semibold text-slate-700 active:scale-[0.99] dark:bg-slate-800 dark:text-slate-200"
+                                >
+                                    {allCats ? 'Faqat asosiylari' : `Barchasini ko'rish (${catGroups.length} ta kategoriya)`}
+                                </button>
+                            )}
+                        </div>
+                    )}
+
+                    {manualOpen ? (
+                        <Section title="Qo'lda qo'shish (ombordan emas)">
+                            <div className="flex gap-2 p-3">
+                                <Input className="flex-[2]" value={manual.name} onChange={(e) => setManual((m) => ({ ...m, name: e.target.value }))} placeholder="Nomi" />
+                                <Input className="flex-1" inputMode="decimal" value={manual.price} onChange={(e) => setManual((m) => ({ ...m, price: e.target.value }))} placeholder="Narx" />
+                                <button type="button" onClick={addManual} className="shrink-0 rounded-xl bg-amber-500 px-3 text-slate-950" aria-label="Qo'shish">
+                                    <Plus className="size-5" />
+                                </button>
+                            </div>
+                        </Section>
+                    ) : (
+                        <button type="button" onClick={() => setManualOpen(true)} className="w-full text-center text-sm font-medium text-slate-500">
+                            + Ro'yxatda yo'q narsani qo'lda qo'shish
+                        </button>
                     )}
 
                     {lines.length > 0 && (
-                        <Section title="Savat">
+                        <Section title={`Tanlanganlar (${lines.length})`}>
                             {lines.map((l) => (
-                                <div key={l.key} className="space-y-2 px-4 py-3">
-                                    <div className="flex items-start justify-between gap-2">
-                                        <div className="min-w-0">
-                                            <p className="truncate text-[15px] font-medium">{l.name}</p>
-                                            {l.max !== null && <p className="text-xs text-slate-500">Omborda: {formatQty(l.max, l.unit)}</p>}
-                                            {!l.productId && <Badge>Qo'lda</Badge>}
-                                        </div>
-                                        <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="p-1 text-slate-400" aria-label="O'chirish">
-                                            <Trash2 className="size-4" />
-                                        </button>
+                                <div key={l.key} className="flex items-center gap-2 px-3 py-2">
+                                    <div className="min-w-0 flex-1">
+                                        <p className="line-clamp-2 text-sm leading-tight font-medium">{l.name}</p>
+                                        {!l.productId && <Badge>Qo'lda</Badge>}
                                     </div>
-                                    <div className="flex items-center gap-2">
-                                        <Stepper value={l.quantity} onChange={(q) => updateLine(l.key, { quantity: q })} />
-                                        <span className="text-xs text-slate-400">×</span>
-                                        <Input
-                                            inputMode="decimal"
-                                            className="py-2"
-                                            value={l.unitPrice ? String(l.unitPrice) : ''}
-                                            onChange={(e) => updateLine(l.key, { unitPrice: num(e.target.value) })}
-                                            placeholder="Narx"
-                                        />
-                                    </div>
-                                    <p className="text-right text-sm font-semibold [font-variant-numeric:tabular-nums]">{formatMoney(l.quantity * l.unitPrice)}</p>
+                                    <QtyInput value={l.quantity} onChange={(q) => updateLine(l.key, { quantity: q })} />
+                                    <span className="w-8 text-xs text-slate-500">{shortUnit(l.unit)}</span>
+                                    <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="p-1 text-slate-400" aria-label="O'chirish">
+                                        <Trash2 className="size-4" />
+                                    </button>
                                 </div>
                             ))}
                         </Section>
                     )}
 
-                    <div className="space-y-2">
-                        <SearchBar value={productQuery} onChange={setProductQuery} placeholder="Mahsulot qidirish…" delay={0} />
-                        <Section>
-                            {foundProducts.length === 0 && <Row title="Mahsulot topilmadi" subtitle="Ombordagi faol mahsulotlar ko'rsatiladi" />}
-                            {foundProducts.map((p) => (
-                                <Row
-                                    key={p.id}
-                                    title={p.name}
-                                    subtitle={`Omborda: ${formatQty(p.stock_quantity, p.unit)}`}
-                                    right={formatMoney(p.selling_price)}
-                                    onClick={num(p.stock_quantity) > 0 ? () => addProduct(p) : undefined}
-                                />
-                            ))}
-                        </Section>
+                    <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-10">
+                        <Button onClick={() => setStep('pay')}>{lines.length ? `Davom etish · ${lines.length} ta tanlandi` : 'Davom etish'}</Button>
                     </div>
-
-                    <Section title="Qo'lda qo'shish (ombordan emas)">
-                        <div className="flex gap-2 p-3">
-                            <Input className="flex-[2]" value={manual.name} onChange={(e) => setManual((m) => ({ ...m, name: e.target.value }))} placeholder="Nomi" />
-                            <Input className="flex-1" inputMode="decimal" value={manual.price} onChange={(e) => setManual((m) => ({ ...m, price: e.target.value }))} placeholder="Narx" />
-                            <button type="button" onClick={addManual} className="shrink-0 rounded-xl bg-amber-500 px-3 text-slate-950" aria-label="Qo'shish">
-                                <Plus className="size-5" />
-                            </button>
-                        </div>
-                    </Section>
-
-                    <div className="flex items-center justify-between px-1 text-sm">
-                        <span className="text-slate-500">Mahsulotlar</span>
-                        <b className="[font-variant-numeric:tabular-nums]">{formatMoney(productsSubtotal)}</b>
-                    </div>
-                    <Button onClick={() => setStep('pay')}>Davom etish</Button>
                 </>
             )}
 
@@ -435,21 +574,75 @@ export function Chip({ active, onClick, children }: { active: boolean; onClick: 
     );
 }
 
-function Stepper({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+/** "0W-20" < "5W-30" < "10W-40" < "75W-90": avval qishki, keyin yozgi raqam bo'yicha. */
+function compareViscosity(a: string, b: string): number {
+    const parse = (v: string) => (v.match(/\d+/g) ?? []).map(Number);
+    const [a1 = 0, a2 = 0] = parse(a);
+    const [b1 = 0, b2 = 0] = parse(b);
+    return a1 - b1 || a2 - b2 || a.localeCompare(b);
+}
+
+const MAIN_CATEGORIES = [/motor moy.*yengil|^motor moyi$/, /antifriz/, /salon filtr/, /havo filtr/, /^moy filtr|motor filtr/];
+
+function shortUnit(unit: string): string {
+    const u = unit.toLowerCase();
+    if (u.startsWith('lit')) return 'L';
+    if (u === 'dona' || u === 'ta') return 'ta';
+    return unit;
+}
+
+function liters(min: Num | null, max: Num | null): string {
+    const a = min ? num(min) : null;
+    const b = max ? num(max) : null;
+    if (a && b && a !== b) return `${formatNumber(a, 2)}–${formatNumber(b, 2)} L`;
+    return `${formatNumber((a ?? b)!, 2)} L`;
+}
+
+/** Miqdor kiritish: "3.5" kabi o'nlik sonlarni yozib bo'ladi. */
+function QtyInput({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+    const [text, setText] = useState(String(value));
+    useEffect(() => {
+        if (num(text.replace(',', '.')) !== value) setText(String(value));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [value]);
     return (
-        <div className="flex shrink-0 items-center rounded-xl bg-slate-100 dark:bg-slate-800">
-            <button type="button" className="p-2.5" onClick={() => onChange(+(value - 1).toFixed(2))} aria-label="Kamaytirish">
-                <Minus className="size-4" />
-            </button>
-            <input
-                inputMode="decimal"
-                className="w-12 border-0 bg-transparent p-0 text-center text-sm font-semibold focus:ring-0"
-                value={String(value)}
-                onChange={(e) => onChange(num(e.target.value))}
-            />
-            <button type="button" className="p-2.5" onClick={() => onChange(+(value + 1).toFixed(2))} aria-label="Ko'paytirish">
-                <Plus className="size-4" />
-            </button>
+        <input
+            inputMode="decimal"
+            value={text}
+            onClick={(e) => e.stopPropagation()}
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => {
+                const t = e.target.value.replace(/[^\d.,]/g, '');
+                setText(t);
+                onChange(num(t.replace(',', '.')));
+            }}
+            className="w-16 shrink-0 rounded-lg border-0 bg-slate-100 px-2 py-1.5 text-center text-sm font-semibold focus:ring-2 focus:ring-amber-500 dark:bg-slate-800"
+        />
+    );
+}
+
+/** Ixcham mahsulot qatori: bosilsa qo'shiladi (yashil + ✓), qayta bosilsa olib tashlanadi; miqdor shu yerda o'zgaradi. */
+function PickRow({ p, line, hint, onAdd, onRemove, onQty }: { p: PosProduct; line?: Line; hint?: number; onAdd: () => void; onRemove: () => void; onQty: (q: number) => void }) {
+    const added = !!line;
+    return (
+        <div
+            role="button"
+            onClick={added ? onRemove : onAdd}
+            className={cx('flex items-center gap-2 px-3 py-2 transition-colors', added ? 'bg-emerald-50 dark:bg-emerald-950/40' : 'active:bg-slate-50 dark:active:bg-slate-800')}
+        >
+            <span className={cx('flex size-6 shrink-0 items-center justify-center rounded-full', added ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-500 dark:bg-slate-800')}>
+                {added ? <Check className="size-3.5" /> : <Plus className="size-3.5" />}
+            </span>
+            <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 text-sm leading-tight">{p.name}</span>
+                {!added && hint ? <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">{formatNumber(hint, 2)} {shortUnit(p.unit)} tavsiya</span> : null}
+            </span>
+            {added && (
+                <>
+                    <QtyInput value={line.quantity} onChange={onQty} />
+                    <span className="w-6 text-xs text-slate-500">{shortUnit(p.unit)}</span>
+                </>
+            )}
         </div>
     );
 }

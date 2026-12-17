@@ -10,6 +10,7 @@ import {
     type TextareaHTMLAttributes,
 } from 'react';
 import type { CarMakeGroup, PaginationLink } from '@/types';
+import SearchSelect from '@/Components/SearchSelect';
 
 export const cx = (...classes: (string | false | null | undefined)[]) => classes.filter(Boolean).join(' ');
 
@@ -354,25 +355,11 @@ export function CarMakeSelect({
     placeholder?: string;
     id?: string;
 }) {
-    const listed = groups.some((g) => g.options.some((o) => o.value === value));
+    const options = groups.flatMap((g) => g.options.map((o) => ({ value: o.value, label: o.label, group: g.label })));
     return (
-        <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} invalid={invalid}>
-            <option value="">{placeholder}</option>
-            {value && !listed && (
-                <optgroup label="Boshqa">
-                    <option value={value}>{value}</option>
-                </optgroup>
-            )}
-            {groups.map((group) => (
-                <optgroup key={group.label} label={group.label}>
-                    {group.options.map((option) => (
-                        <option key={option.value} value={option.value}>
-                            {option.label}
-                        </option>
-                    ))}
-                </optgroup>
-            ))}
-        </Select>
+        <div id={id}>
+            <SearchSelect value={value} onChange={onChange} options={options} placeholder={placeholder} allowCreate={false} invalid={invalid} />
+        </div>
     );
 }
 

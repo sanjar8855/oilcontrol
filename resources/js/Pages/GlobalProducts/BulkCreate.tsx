@@ -13,7 +13,7 @@ interface Row {
     barcode: string;
 }
 
-const emptyRow = (): Row => ({ name: '', category_name: '', sku: '', unit: 'dona', barcode: '' });
+const emptyRow = (): Row => ({ name: '', category_name: '', sku: '', unit: 'litr', barcode: '' });
 const cell = 'h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950';
 
 export default function GlobalProductsBulkCreate({ categoryNames }: { categoryNames: string[] }) {

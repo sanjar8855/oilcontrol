@@ -31,7 +31,7 @@ export default function QuickClient({ forPos, prefill }: { forPos?: boolean; pre
                 { name: 'phone', label: 'Telefon raqami', type: 'tel', required: true },
                 { name: 'plate_number', label: 'Avtoraqam', required: true, placeholder: '01 A 123 BC' },
                 { name: 'avg_daily_km', label: 'Kuniga taxminan necha km yuradi', type: 'number', hint: 'Keyingi servis eslatmasini hisoblash uchun' },
-                { name: 'make', label: 'Mashina markasi', type: 'select', empty: 'Tanlang', options: makeOptions(p.carMakeGroups) },
+                { name: 'make', label: 'Mashina markasi', type: 'select', searchable: true, empty: 'Tanlang', options: makeOptions(p.carMakeGroups) },
             ]}
             payload={(d) => ({ ...d, plate_number: String(d.plate_number).toUpperCase().trim(), make: d.make || null, avg_daily_km: d.avg_daily_km === '' ? null : Number(d.avg_daily_km) })}
             onSaved={(res) => {

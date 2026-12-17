@@ -144,11 +144,10 @@ export default function ServicePos({
 
     const addProduct = (product: PosProduct, quantity = 1) => {
         setClientError(null);
-        const stock = num(product.stock_quantity);
         setCart((lines) => {
             const existing = lines.find((l) => l.productId === product.id);
             if (existing) {
-                return lines.map((l) => (l.productId === product.id ? { ...l, quantity: Math.min(stock, +(l.quantity + quantity).toFixed(2)) } : l));
+                return lines.map((l) => (l.productId === product.id ? { ...l, quantity: +(l.quantity + quantity).toFixed(2) } : l));
             }
             return [
                 ...lines,
@@ -157,9 +156,9 @@ export default function ServicePos({
                     productId: product.id,
                     name: product.name,
                     unit: product.unit,
-                    quantity: Math.min(stock, quantity),
+                    quantity,
                     unitPrice: num(product.selling_price),
-                    maxQuantity: stock,
+                    maxQuantity: null,
                 },
             ];
         });

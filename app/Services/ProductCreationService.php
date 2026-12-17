@@ -85,6 +85,8 @@ class ProductCreationService
             $this->linkToGlobalCatalog($product, $workshop);
         }
         $this->syncGlobalTaxonomy($product->refresh(), $brandId);
+        // Global mahsulotga bog'langan moshina turlari ham kompaniyaga ko'chadi
+        $product->syncCarModelsFromGlobal();
 
         if ($initialStock > 0 && $product->track_inventory) {
             $stockService = new StockMovementService();
@@ -164,6 +166,7 @@ class ProductCreationService
         $skipped = 0;
 
         $globalProducts = GlobalProduct::with('globalCategory')
+            ->withoutXato() // XATO brendidagi mahsulotlar kompaniyaga qo'shilmaydi
             ->whereIn('id', collect($items)->pluck('global_product_id'))
             ->get()
             ->keyBy('id');

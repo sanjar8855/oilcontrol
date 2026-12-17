@@ -141,15 +141,24 @@ export function VehicleForm({ id, clientId }: { id?: number; clientId?: number }
                 vin: str(p.vehicle?.vin),
                 avg_daily_km: p.vehicle?.avg_monthly_km ? String(Math.round(p.vehicle.avg_monthly_km / 30)) : '',
             })}
-            fields={(p, d) => [
-                { name: 'client_id', label: 'Mijoz', type: 'select', required: true, empty: 'Tanlang', options: p.clients.map((c) => [c.id, c.name]) },
-                { name: 'make', label: 'Mashina turi', type: 'select', required: true, empty: 'Tanlang', options: makeOptions(p.carMakeGroups, String(d.make ?? '')) },
-                { name: 'model', label: 'Model / modifikatsiya', placeholder: '1.5 AT' },
+            fields={(p, d) => {
+                const extra = !!(p.vehicle?.model || p.vehicle?.year || p.vehicle?.vin);
+                return [
+                // Mijoz oynasidan ochilganda mijoz tanlangan — maydon yashiriladi.
+                { name: 'client_id', label: 'Mijoz', type: 'select', required: true, empty: 'Tanlang', options: p.clients.map((c) => [c.id, c.name]), show: () => !!id || !clientId },
+                { name: 'make', label: 'Mashina turi', type: 'select', searchable: true, required: true, empty: 'Tanlang', options: makeOptions(p.carMakeGroups, String(d.make ?? '')) },
                 { name: 'plate_number', label: 'Davlat raqami' },
-                { name: 'year', label: 'Yili', type: 'number' },
-                { name: 'vin', label: 'VIN' },
                 { name: 'avg_daily_km', label: 'Kuniga ~km', type: 'number' },
-            ]}
+                // Ixtiyoriy — faqat avval kiritilgan bo'lsa (tahrirlashda) ko'rinadi.
+                ...(extra
+                    ? ([
+                          { name: 'model', label: 'Model / modifikatsiya', placeholder: '1.5 AT' },
+                          { name: 'year', label: 'Yili', type: 'number' },
+                          { name: 'vin', label: 'VIN' },
+                      ] as const)
+                    : []),
+                ];
+            }}
             payload={(d) => ({
                 client_id: Number(d.client_id),
                 make: d.make,

@@ -294,7 +294,7 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
 
 const COLLAPSE_KEY = 'oilcontrol-sidebar-collapsed';
 
-export default function AppLayout({ title, children, actions }: { title?: string; children: ReactNode; actions?: ReactNode }) {
+export default function AppLayout({ title, children, actions, titleActions }: { title?: string; children: ReactNode; actions?: ReactNode; titleActions?: ReactNode }) {
     const { locale, auth } = usePage().props;
     const [collapsed, setCollapsed] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
@@ -361,7 +361,10 @@ export default function AppLayout({ title, children, actions }: { title?: string
                             <ChevronsLeft className={cx('size-4 transition-transform', collapsed && 'rotate-180')} />
                         </button>
 
-                        <div className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</div>
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                            <div className="min-w-0 truncate text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</div>
+                            {titleActions}
+                        </div>
 
                         <div className="flex items-center gap-2">
                             <div className="hidden items-center gap-0.5 rounded-lg bg-slate-100 p-0.5 text-xs sm:flex dark:bg-slate-800">
