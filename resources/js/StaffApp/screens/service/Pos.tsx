@@ -110,7 +110,8 @@ export default function PosForm({
         odometer_reading: '',
         next_service_km: 5000,
         avg_daily_km: '40',
-        discount_on: false,
+        // Odatiy: chegirma darhol beriladi. Yoqilsa — to'liq narx, foiz cashback sifatida yig'iladi
+        collect_cashback: false,
         cashback_on: false,
         cashback_amount: '',
         cash_amount: '',
@@ -151,7 +152,8 @@ export default function PosForm({
     const productsSubtotal = lines.reduce((s, l) => s + l.quantity * l.unitPrice, 0);
     // Chegirma = kompaniyaning cashback foizi, darhol ayiriladi (o'rniga cashback yig'ilmaydi)
     const discountPercent = num(vehicle?.cashback_percent ?? 0);
-    const discount = d.discount_on ? Math.round((productsSubtotal * discountPercent) / 100) : 0;
+    const discountOn = discountPercent > 0 && !d.collect_cashback;
+    const discount = discountOn ? Math.round((productsSubtotal * discountPercent) / 100) : 0;
     const total = Math.max(0, productsSubtotal - discount);
     const cashbackBalance = num(vehicle?.cashback_balance ?? 0);
     const cashbackUsed = d.cashback_on ? num(d.cashback_amount) : 0;
@@ -293,7 +295,7 @@ export default function PosForm({
             avg_monthly_km: Math.round(dailyKm * 30),
             service_type: saleOnly ? 'Savdo' : 'Servis',
             discount_amount: discount,
-            earns_cashback: !d.discount_on,
+            earns_cashback: !discountOn,
             cashback_amount: cashbackUsed,
             notes: d.notes,
             products: lines.filter((l) => l.productId).map((l) => ({ id: l.productId, quantity: l.quantity, unit_price: l.unitPrice })),
@@ -560,10 +562,10 @@ export default function PosForm({
                     <div className="space-y-4 rounded-2xl bg-white p-4 shadow-xs ring-1 ring-slate-200/60 dark:bg-slate-900 dark:ring-slate-800">
                         {discountPercent > 0 && (
                             <Toggle
-                                label={`Chegirma ${discountPercent}%`}
-                                hint={d.discount_on ? "Chegirma darhol beriladi, bu savdodan cashback yig'ilmaydi" : `O'chiq bo'lsa, ${discountPercent}% cashback sifatida yig'iladi`}
-                                checked={d.discount_on}
-                                onChange={(v) => form.set('discount_on', v)}
+                                label={`Cashback yig'ish ${discountPercent}%`}
+                                hint={d.collect_cashback ? `Chegirmasiz to'liq narx, ${discountPercent}% cashback sifatida yig'iladi` : `${discountPercent}% chegirma darhol berildi, cashback yig'ilmaydi`}
+                                checked={d.collect_cashback}
+                                onChange={(v) => form.set('collect_cashback', v)}
                             />
                         )}
                         <div className="rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/60">
