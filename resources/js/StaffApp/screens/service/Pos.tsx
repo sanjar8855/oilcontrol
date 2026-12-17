@@ -4,7 +4,6 @@ import { formatKm, formatMoney, formatNumber, num, today } from '@/lib/format';
 import type { Num } from '@/types';
 import { useForm } from '../../lib/hooks';
 import { json, type SendResult } from '../../lib/http';
-import { rescaleTotal } from '../../lib/rescale';
 import { haptic } from '../../lib/telegram';
 import { Badge, Button, cx, Field, Input, Row, SearchBar, Section, Segmented, Sheet, Textarea, Toggle } from '../../ui';
 
@@ -46,8 +45,10 @@ interface Line {
     unit: string;
     quantity: number;
     unitPrice: number;
-    /** Odatiy narx — jami qo'lda o'zgartirilganda proporsiya shundan olinadi */
+    /** Odatiy narx — qatorning jami qo'lda o'zgartirilmagan holatdagi narx */
     basePrice: number;
+    /** Qatorning qo'lda yozilgan jami summasi (undefined — odatiy narx bo'yicha) */
+    totalInput?: string;
     max: number | null;
     stock?: number;
 }
@@ -85,23 +86,7 @@ export default function PosForm({
     onSaved: (res: SendResult) => void;
 }) {
     const [step, setStep] = useState<Step>('car');
-    const [lines, setLinesRaw] = useState<Line[]>([]);
-    // Qo'lda kiritilgan mahsulotlar jami ('' — kiritilmagan, odatiy narxlar)
-    const [totalInput, setTotalInput] = useState('');
-    const [totalFocused, setTotalFocused] = useState(false);
-    /** Ro'yxat/miqdor o'zgarsa — narxlar odatiyga qaytadi, qo'lda jami bekor bo'ladi */
-    const setLines: typeof setLinesRaw = (fn) => {
-        setTotalInput('');
-        setLinesRaw((ls) => (typeof fn === 'function' ? fn(ls) : fn).map((l) => (l.unitPrice === l.basePrice ? l : { ...l, unitPrice: l.basePrice })));
-    };
-    const changeTotal = (v: string) => {
-        setTotalInput(v);
-        setLinesRaw((ls) => {
-            if (v.trim() === '') return ls.map((l) => ({ ...l, unitPrice: l.basePrice }));
-            const prices = rescaleTotal(ls.map((l) => ({ quantity: l.quantity, unitPrice: l.basePrice })), num(v));
-            return ls.map((l, i) => ({ ...l, unitPrice: prices[i] }));
-        });
-    };
+    const [lines, setLines] = useState<Line[]>([]);
     const [info, setInfo] = useState<CarModelInfo | null>(null);
     const [pickerOpen, setPickerOpen] = useState(false);
     const [vehicleQuery, setVehicleQuery] = useState('');
@@ -237,11 +222,26 @@ export default function PosForm({
         haptic('success');
     };
 
+    /** Qatorning jami summasini qo'lda o'zgartirish: narx = summa / miqdor (bo'sh — odatiy narx). */
+    const setLineTotal = (key: string, value: string) =>
+        setLines((ls) =>
+            ls.map((l) => {
+                if (l.key !== key) return l;
+                const unitPrice = value.trim() === '' || l.quantity <= 0 ? l.basePrice : Math.round((num(value) / l.quantity) * 100) / 100;
+                return { ...l, totalInput: value, unitPrice };
+            }),
+        );
+
     const updateLine = (key: string, patch: Partial<Line>) =>
         setLines((ls) =>
             ls.map((l) => {
                 if (l.key !== key) return l;
                 const n = { ...l, ...patch };
+                // Miqdor o'zgarsa — qo'lda yozilgan jami bekor, odatiy narx qaytadi
+                if (patch.quantity !== undefined && patch.quantity !== l.quantity) {
+                    n.unitPrice = l.basePrice;
+                    n.totalInput = undefined;
+                }
                 if (n.max !== null && n.quantity > n.max) n.quantity = n.max;
                 if (n.quantity < 0) n.quantity = 0;
                 return n;
@@ -484,42 +484,45 @@ export default function PosForm({
                     {lines.length > 0 && (
                         <Section title={`Tanlanganlar (${lines.length})`}>
                             {lines.map((l) => (
-                                <div key={l.key} className="flex items-center gap-2 px-3 py-2">
-                                    <div className="min-w-0 flex-1">
-                                        <p className="line-clamp-2 text-sm leading-tight font-medium">{l.name}</p>
-                                        <p className="text-xs text-slate-500 [font-variant-numeric:tabular-nums]">
-                                            {formatMoney(l.quantity * l.unitPrice)}
+                                <div key={l.key} className="space-y-1.5 px-3 py-2">
+                                    <div className="flex items-start gap-2">
+                                        <p className="line-clamp-2 min-w-0 flex-1 text-sm leading-tight font-medium">
+                                            {l.name}
                                             {!l.productId && <span className="ml-1.5"><Badge>Qo'lda</Badge></span>}
                                         </p>
+                                        <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="-mt-0.5 p-1 text-slate-400" aria-label="O'chirish">
+                                            <Trash2 className="size-4" />
+                                        </button>
                                     </div>
-                                    <QtyInput value={l.quantity} onChange={(q) => updateLine(l.key, { quantity: q })} />
-                                    <span className="w-8 text-xs text-slate-500">{shortUnit(l.unit)}</span>
-                                    <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="p-1 text-slate-400" aria-label="O'chirish">
-                                        <Trash2 className="size-4" />
-                                    </button>
+                                    <div className="flex items-center gap-2">
+                                        <QtyInput value={l.quantity} onChange={(q) => updateLine(l.key, { quantity: q })} />
+                                        <span className="w-8 text-xs text-slate-500">{shortUnit(l.unit)}</span>
+                                        <div className="min-w-0 flex-1">
+                                            <Input
+                                                className={cx('text-right font-semibold [font-variant-numeric:tabular-nums]', l.unitPrice !== l.basePrice && 'ring-2 ring-amber-400')}
+                                                inputMode="decimal"
+                                                aria-label="Jami summa"
+                                                // Qatorning jami summasi: o'zgartirilsa — narx = summa / miqdor. Bo'shatib yangidan yozish mumkin.
+                                                value={l.totalInput ?? String(Math.round(l.quantity * l.unitPrice * 100) / 100)}
+                                                onChange={(e) => setLineTotal(l.key, e.target.value)}
+                                                onFocus={(e) => {
+                                                    const el = e.target;
+                                                    requestAnimationFrame(() => el.select());
+                                                }}
+                                                onBlur={() => l.totalInput === '' && updateLine(l.key, { totalInput: undefined })}
+                                            />
+                                        </div>
+                                    </div>
+                                    {l.unitPrice !== l.basePrice && l.quantity > 0 && (
+                                        <p className="text-right text-[11px] text-slate-500 [font-variant-numeric:tabular-nums]">
+                                            {formatMoney(l.unitPrice)} / {shortUnit(l.unit) || 'dona'} · odatiy {formatMoney(l.basePrice)}
+                                        </p>
+                                    )}
                                 </div>
                             ))}
-                            <div className="flex items-center gap-2 border-t border-slate-100 px-3 py-2.5 dark:border-slate-800">
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-sm font-semibold">Mahsulotlar jami</p>
-                                    <p className="text-[11px] leading-tight text-slate-500">{lines.some((l) => l.unitPrice !== l.basePrice) ? `Odatiy narxda: ${formatMoney(lines.reduce((s, l) => s + l.quantity * l.basePrice, 0))}` : "O'zgartirsangiz narxlar mos ravishda bo'linadi"}</p>
-                                </div>
-                                <div className="w-36 shrink-0">
-                                <Input
-                                    className="text-right font-semibold [font-variant-numeric:tabular-nums]"
-                                    inputMode="decimal"
-                                    // Fokusda bo'sh qoldirish mumkin (o'chirib, yangidan yozish); fokus ketganda bo'sh bo'lsa — odatiy jami
-                                    value={totalFocused || totalInput !== '' ? totalInput : String(Math.round(productsSubtotal * 100) / 100)}
-                                    onChange={(e) => changeTotal(e.target.value)}
-                                    onFocus={(e) => {
-                                        setTotalFocused(true);
-                                        if (totalInput === '') setTotalInput(String(Math.round(productsSubtotal * 100) / 100));
-                                        const el = e.target;
-                                        requestAnimationFrame(() => el.select());
-                                    }}
-                                    onBlur={() => setTotalFocused(false)}
-                                />
-                                </div>
+                            <div className="flex items-center justify-between border-t border-slate-100 px-3 py-2.5 dark:border-slate-800">
+                                <span className="text-sm font-semibold">Jami savdo</span>
+                                <b className="text-lg [font-variant-numeric:tabular-nums]">{formatMoney(productsSubtotal)}</b>
                             </div>
                         </Section>
                     )}
