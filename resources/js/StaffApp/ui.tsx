@@ -3,6 +3,7 @@ import { useEffect, useState, type InputHTMLAttributes, type ReactNode, type Sel
 import { cx } from '@/Components/ui';
 import type { PageState } from './lib/hooks';
 import { useNav } from './lib/nav';
+import { reloadIfOutdated } from './lib/version';
 
 export { cx };
 
@@ -12,10 +13,11 @@ export function Screen({ title, subtitle, action, children, footer }: { title: R
     const nav = useNav();
     const canBack = nav.stacks[nav.tab].length > 1;
     const [spinning, setSpinning] = useState(false);
-    const refresh = () => {
-        nav.refresh();
+    const refresh = async () => {
         setSpinning(true);
         window.setTimeout(() => setSpinning(false), 700);
+        if (await reloadIfOutdated()) return;
+        nav.refresh();
     };
 
     return (

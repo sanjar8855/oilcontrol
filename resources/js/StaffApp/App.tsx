@@ -7,6 +7,7 @@ import { EntryContext, NavProvider, useNav, type Tab } from './lib/nav';
 import { isOnboardingPath } from './lib/paths';
 import { SessionContext, useSession, type StaffSession } from './lib/session';
 import { applyTheme, inTelegram, initData, tg } from './lib/telegram';
+import { reloadIfOutdated } from './lib/version';
 import AdminWorkshopPicker from './screens/AdminWorkshopPicker';
 import AuthScreen from './screens/Auth';
 import Onboarding from './screens/Onboarding';
@@ -52,6 +53,13 @@ export default function StaffApp() {
         tg?.onEvent?.('themeChanged', applyTheme);
         void authenticate();
     }, [authenticate]);
+
+    // Ilova fonda turib qayta ochilganda — yangi deploy bo'lsa bundle'ni yangilaymiz
+    useEffect(() => {
+        const onVisible = () => document.visibilityState === 'visible' && void reloadIfOutdated();
+        document.addEventListener('visibilitychange', onVisible);
+        return () => document.removeEventListener('visibilitychange', onVisible);
+    }, []);
 
     useEffect(() => {
         setHttpHandlers({
