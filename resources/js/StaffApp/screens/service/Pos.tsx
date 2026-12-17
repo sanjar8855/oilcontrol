@@ -4,6 +4,7 @@ import { formatKm, formatMoney, formatNumber, num, today } from '@/lib/format';
 import type { Num } from '@/types';
 import { useForm } from '../../lib/hooks';
 import { json, type SendResult } from '../../lib/http';
+import { rescaleTotal } from '../../lib/rescale';
 import { haptic } from '../../lib/telegram';
 import { Badge, Button, cx, Field, Input, Row, SearchBar, Section, Segmented, Sheet, Textarea, Toggle } from '../../ui';
 
@@ -45,6 +46,8 @@ interface Line {
     unit: string;
     quantity: number;
     unitPrice: number;
+    /** Odatiy narx — jami qo'lda o'zgartirilganda proporsiya shundan olinadi */
+    basePrice: number;
     max: number | null;
     stock?: number;
 }
@@ -82,7 +85,22 @@ export default function PosForm({
     onSaved: (res: SendResult) => void;
 }) {
     const [step, setStep] = useState<Step>('car');
-    const [lines, setLines] = useState<Line[]>([]);
+    const [lines, setLinesRaw] = useState<Line[]>([]);
+    // Qo'lda kiritilgan mahsulotlar jami ('' — kiritilmagan, odatiy narxlar)
+    const [totalInput, setTotalInput] = useState('');
+    /** Ro'yxat/miqdor o'zgarsa — narxlar odatiyga qaytadi, qo'lda jami bekor bo'ladi */
+    const setLines: typeof setLinesRaw = (fn) => {
+        setTotalInput('');
+        setLinesRaw((ls) => (typeof fn === 'function' ? fn(ls) : fn).map((l) => (l.unitPrice === l.basePrice ? l : { ...l, unitPrice: l.basePrice })));
+    };
+    const changeTotal = (v: string) => {
+        setTotalInput(v);
+        setLinesRaw((ls) => {
+            if (v.trim() === '') return ls.map((l) => ({ ...l, unitPrice: l.basePrice }));
+            const prices = rescaleTotal(ls.map((l) => ({ quantity: l.quantity, unitPrice: l.basePrice })), num(v));
+            return ls.map((l, i) => ({ ...l, unitPrice: prices[i] }));
+        });
+    };
     const [info, setInfo] = useState<CarModelInfo | null>(null);
     const [pickerOpen, setPickerOpen] = useState(false);
     const [vehicleQuery, setVehicleQuery] = useState('');
@@ -205,7 +223,7 @@ export default function PosForm({
             const ex = ls.find((l) => l.productId === p.id);
             // Hozircha qoldiq hisobga olinmaydi — miqdor ombordagidan oshishi mumkin
             if (ex) return ls;
-            return [...ls, { key: `p${p.id}`, productId: p.id, name: p.name, unit: p.unit, quantity: qty, unitPrice: num(p.selling_price), max: null, stock }];
+            return [...ls, { key: `p${p.id}`, productId: p.id, name: p.name, unit: p.unit, quantity: qty, unitPrice: num(p.selling_price), basePrice: num(p.selling_price), max: null, stock }];
         });
     };
 
@@ -213,7 +231,7 @@ export default function PosForm({
 
     const addManual = () => {
         if (!manual.name.trim()) return;
-        setLines((ls) => [...ls, { key: `m${Date.now()}`, productId: null, name: manual.name.trim(), unit: '', quantity: 1, unitPrice: num(manual.price), max: null }]);
+        setLines((ls) => [...ls, { key: `m${Date.now()}`, productId: null, name: manual.name.trim(), unit: '', quantity: 1, unitPrice: num(manual.price), basePrice: num(manual.price), max: null }]);
         setManual({ name: '', price: '' });
         haptic('success');
     };
@@ -468,7 +486,10 @@ export default function PosForm({
                                 <div key={l.key} className="flex items-center gap-2 px-3 py-2">
                                     <div className="min-w-0 flex-1">
                                         <p className="line-clamp-2 text-sm leading-tight font-medium">{l.name}</p>
-                                        {!l.productId && <Badge>Qo'lda</Badge>}
+                                        <p className="text-xs text-slate-500 [font-variant-numeric:tabular-nums]">
+                                            {formatMoney(l.quantity * l.unitPrice)}
+                                            {!l.productId && <span className="ml-1.5"><Badge>Qo'lda</Badge></span>}
+                                        </p>
                                     </div>
                                     <QtyInput value={l.quantity} onChange={(q) => updateLine(l.key, { quantity: q })} />
                                     <span className="w-8 text-xs text-slate-500">{shortUnit(l.unit)}</span>
@@ -477,6 +498,21 @@ export default function PosForm({
                                     </button>
                                 </div>
                             ))}
+                            <div className="flex items-center gap-2 border-t border-slate-100 px-3 py-2.5 dark:border-slate-800">
+                                <div className="min-w-0 flex-1">
+                                    <p className="text-sm font-semibold">Mahsulotlar jami</p>
+                                    <p className="text-[11px] leading-tight text-slate-500">{totalInput ? `Odatiy narxda: ${formatMoney(lines.reduce((s, l) => s + l.quantity * l.basePrice, 0))}` : "O'zgartirsangiz narxlar mos ravishda bo'linadi"}</p>
+                                </div>
+                                <div className="w-36 shrink-0">
+                                <Input
+                                    className="text-right font-semibold [font-variant-numeric:tabular-nums]"
+                                    inputMode="decimal"
+                                    value={totalInput !== '' ? totalInput : String(Math.round(productsSubtotal * 100) / 100)}
+                                    onChange={(e) => changeTotal(e.target.value)}
+                                    onFocus={(e) => e.target.select()}
+                                />
+                                </div>
+                            </div>
                         </Section>
                     )}
 
