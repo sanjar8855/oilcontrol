@@ -65,7 +65,7 @@ class ServiceLogController extends Controller
         $vehicles = $vehiclesQuery
             ->with(['client', 'latestService'])
             ->get()
-            ->map(function ($vehicle) {
+            ->map(function ($vehicle) use ($workshop) {
                 return [
                     'id' => $vehicle->id,
                     'label' => $vehicle->client->name . ' - ' . $vehicle->make . ' ' . $vehicle->model,
@@ -74,6 +74,7 @@ class ServiceLogController extends Controller
                     'avg_monthly_km' => $vehicle->avg_monthly_km,
                     'branch_id' => $vehicle->client->branch_id,
                     'cashback_balance' => (float) $vehicle->client->cashback_balance,
+                    'cashback_percent' => (float) $workshop->cashback_percent,
                     'suggested_odometer_reading' => $vehicle->latestService
                         ? $vehicle->latestService->odometer_reading + $vehicle->latestService->next_service_km
                         : null,
@@ -149,6 +150,8 @@ class ServiceLogController extends Controller
             'payme_amount' => 'nullable|numeric|min:0',
             // Mijozning yig'ilgan cashback'idan to'lanadigan qism
             'cashback_amount' => 'nullable|numeric|min:0',
+            // false — chegirma sifatida olindi, bu servisdan cashback yig'ilmaydi
+            'earns_cashback' => 'nullable|boolean',
             'is_credit' => 'nullable|boolean',
             'due_date' => 'nullable|date|after_or_equal:service_date',
             'currency' => 'nullable|in:USD,UZS',
@@ -181,6 +184,7 @@ class ServiceLogController extends Controller
         $validated['currency'] = $validated['currency'] ?? 'UZS';
         $validated['discount_amount'] = $validated['discount_amount'] ?? 0;
         $validated['discount_percentage'] = $validated['discount_percentage'] ?? 0;
+        $validated['earns_cashback'] = $validated['earns_cashback'] ?? true;
         $validated['is_consignment'] = $validated['is_consignment'] ?? false;
         $validated['payment_type'] = !empty($validated['is_credit']) ? 'credit' : 'cash';
 

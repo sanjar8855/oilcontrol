@@ -159,7 +159,32 @@ class ClientCashbackTest extends TestCase
         $this->client->forceFill(['cashback_balance' => 7000])->save();
 
         $this->actingAs($this->user)->get(route('service-logs.create'))
-            ->assertInertia(fn ($page) => $page->where('vehicles.0.cashback_balance', 7000));
+            ->assertInertia(fn ($page) => $page->where('vehicles.0.cashback_balance', 7000)->where('vehicles.0.cashback_percent', 10));
+    }
+
+    public function test_discount_instead_of_cashback_earns_nothing_even_when_debt_is_paid(): void
+    {
+        // Mini app "Chegirma 10%": 100 000 − 10 000 = 90 000, cashback yig'ilmaydi
+        $this->sell(['discount_amount' => 10000, 'earns_cashback' => false, 'cash_amount' => 50000, 'is_credit' => true])->assertSessionHasNoErrors();
+
+        $log = ServiceLog::firstOrFail();
+        $this->assertEquals(90000, (float) $log->total_amount);
+        $this->assertFalse($log->earns_cashback);
+
+        $this->actingAs($this->user)->post(route('payments.store'), [
+            'service_log_id' => $log->id, 'amount' => 40000, 'payment_date' => now()->toDateString(), 'payment_method' => 'cash',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertEquals(0, (float) $this->client->fresh()->cashback_balance);
+        $this->assertDatabaseCount('client_cashback_transactions', 0);
+    }
+
+    public function test_sale_without_flag_still_earns_cashback(): void
+    {
+        $this->sell(['cash_amount' => 100000])->assertSessionHasNoErrors();
+
+        $this->assertTrue(ServiceLog::firstOrFail()->earns_cashback);
+        $this->assertEquals(10000, (float) $this->client->fresh()->cashback_balance);
     }
 
     public function test_receipt_mentions_cashback_and_garage_api_returns_balance(): void

@@ -25,6 +25,11 @@ class CashbackService
             return $this->write($client, $serviceLog, $payment, ClientCashbackTransaction::SPEND, -(float) $payment->amount, "Servis #{$serviceLog->id} uchun to'lov");
         }
 
+        // Chegirma sifatida olingan servisda cashback yig'ilmaydi
+        if ($serviceLog->earns_cashback === false) {
+            return null;
+        }
+
         $percent = (float) ($client->workshop?->cashback_percent ?? 0);
         $earned = round((float) $payment->amount * $percent / 100, $serviceLog->currency === 'USD' ? 2 : 0);
 

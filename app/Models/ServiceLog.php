@@ -28,6 +28,7 @@ class ServiceLog extends Model
         'consignment_percentage',
         'discount_amount',
         'discount_percentage',
+        'earns_cashback',
         'total_amount',
         'currency',
         'notes',
@@ -48,6 +49,7 @@ class ServiceLog extends Model
         'consignment_percentage' => 'decimal:2',
         'discount_amount' => 'decimal:2',
         'discount_percentage' => 'decimal:2',
+        'earns_cashback' => 'boolean',
         'total_amount' => 'decimal:2',
         'manual_items' => 'array',
     ];

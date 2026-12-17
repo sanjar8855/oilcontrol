@@ -54,3 +54,11 @@ mijoz uni Telegram'da kuzatadi va xohlagan servisda to'lovdan ayirtiradi (hatto 
 
 - Ko'p mijozga aksiya xabarlari, tashriflar soni bo'yicha takliflar — keyingi bosqich.
 - Saytdagi (desktop) ServicePos'da cashbackdan to'lash — hozircha yo'q (cashback yig'ilishi u yerda ham ishlaydi).
+
+## Update 2026-12-17: discount instead of cashback
+
+The mini app POS "Chegirma" toggle no longer takes a typed amount. When on, the
+company's cashback percent is subtracted immediately (400 000 → 360 000 at 10%)
+and the sale is saved with `service_logs.earns_cashback = false`, so neither the
+sale nor later debt repayments on it accrue cashback. Off (default) = normal
+cashback accrual. Sales from the desktop site always have `earns_cashback = true`.
