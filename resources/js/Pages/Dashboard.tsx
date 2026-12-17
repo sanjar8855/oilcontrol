@@ -174,28 +174,33 @@ export default function Dashboard({ stats, recentServiceLogs, upcomingReminders,
                                     const vehicle = reminder.service_log?.vehicle;
                                     const linked = !!vehicle?.client?.telegram_id;
                                     return (
-                                        <li key={reminder.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                                            <div className="min-w-0">
-                                                <div className="flex items-center gap-2">
-                                                    <PlateBadge plate={vehicle?.plate_number ?? null} />
-                                                    <span className="truncate text-xs font-semibold text-slate-900 dark:text-white">{vehicle?.client?.name}</span>
+                                        <li key={reminder.id}>
+                                            <Link
+                                                href={vehicle ? route('vehicles.show', vehicle.id) : route('service-logs.show', reminder.service_log_id)}
+                                                className="flex items-center justify-between gap-3 px-5 py-3 transition hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                                            >
+                                                <div className="min-w-0">
+                                                    <div className="flex items-center gap-2">
+                                                        <PlateBadge plate={vehicle?.plate_number ?? null} />
+                                                        <span className="truncate text-xs font-semibold text-slate-900 dark:text-white">{vehicle?.client?.name}</span>
+                                                    </div>
+                                                    <div className="mt-0.5 text-[11px] text-slate-500">
+                                                        Keyingi servis: {formatKm(num(reminder.service_log.odometer_reading) + num(reminder.service_log.next_service_km))}
+                                                    </div>
                                                 </div>
-                                                <div className="mt-0.5 text-[11px] text-slate-500">
-                                                    Keyingi servis: {formatKm(num(reminder.service_log.odometer_reading) + num(reminder.service_log.next_service_km))}
+                                                <div className="shrink-0 text-right">
+                                                    <div className="font-mono text-xs font-bold text-slate-900 dark:text-white">{formatDate(reminder.scheduled_date)}</div>
+                                                    {linked ? (
+                                                        <Badge tone="sky" className="mt-0.5">
+                                                            <Send className="size-3" /> Telegram
+                                                        </Badge>
+                                                    ) : (
+                                                        <Badge tone="red" className="mt-0.5">
+                                                            Bot ulanmagan
+                                                        </Badge>
+                                                    )}
                                                 </div>
-                                            </div>
-                                            <div className="shrink-0 text-right">
-                                                <div className="font-mono text-xs font-bold text-slate-900 dark:text-white">{formatDate(reminder.scheduled_date)}</div>
-                                                {linked ? (
-                                                    <Badge tone="sky" className="mt-0.5">
-                                                        <Send className="size-3" /> Telegram
-                                                    </Badge>
-                                                ) : (
-                                                    <Badge tone="red" className="mt-0.5">
-                                                        Bot ulanmagan
-                                                    </Badge>
-                                                )}
-                                            </div>
+                                            </Link>
                                         </li>
                                     );
                                 })}
